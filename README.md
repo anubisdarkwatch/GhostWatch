@@ -1,5 +1,7 @@
 # GhostWatch — Tri-Band RF & GNSS Anti-Spoofing Sentinel
 
+> **1-Click Browser Web Flasher & Field Guide:** https://anubisdarkwatch.github.io/GhostWatch/
+
 Custom **ESP-IDF (ESP32-C6)** + **Flipper Zero** defensive counter-surveillance suite built specifically for the **Rabbit-Labs SpookyESP (RL Ghost Board)** + **Rabbit-Labs Quectel LC86L GPS/GNSS Module**.
 
 Unlike standard wardriving firmwares that blindly trust GPS to tag Wi-Fi networks, **GhostWatch inverts the model**: it fuses the ESP32-C6's **Wi-Fi 6 (+ CSI)**, **BLE 5**, and **IEEE 802.15.4 (16-ch 2.4 GHz ED)** with the Flipper Zero's **CC1101 Sub-GHz radio** to **audit whether your GNSS receiver is being spoofed, replayed, or jammed**, detect covert streaming cameras & following trackers, guard rooms with a Wi-Fi CSI tripwire, and verify indoor location via saved RF Fingerprint Zones.

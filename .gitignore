@@ -1,6 +1,7 @@
 # ESP-IDF build artifacts
 build/
 *.bin
+!docs/firmware/*.bin
 sdkconfig.old
 managed_components/
 

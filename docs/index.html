@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GhostWatch v3.0 — Web Flasher &amp; Tactical Field Guide</title>
+  <meta name="description" content="1-click browser Web Flasher and documentation for GhostWatch: a defensive Tri-Band RF & GNSS Anti-Spoofing Sentinel for Flipper Zero + ESP32-C6 Ghost Board." />
+  <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+  <style>
+    :root {
+      --bg: #070b12;
+      --bg-elev: #0f1623;
+      --card: #121b2c;
+      --border: #203049;
+      --text: #e6eef8;
+      --muted: #8ea1bd;
+      --cyan: #38bdf8;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --purple: #a78bfa;
+      --flipper: #ff8200;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: radial-gradient(1200px 600px at 50% -10%, rgba(56, 189, 248, 0.14), transparent 60%), var(--bg);
+      color: var(--text);
+      font: 15px/1.6 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    a { color: var(--cyan); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code, pre, .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    code {
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.22);
+      color: #bae6fd;
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-size: 0.88em;
+    }
+    pre {
+      background: #080d16;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-size: 13px;
+      line-height: 1.5;
+      color: #cbd5e1;
+      margin: 10px 0 0;
+    }
+    .wrap {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 0 20px 72px;
+    }
+
+    /* Top bar */
+    nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 18px 0;
+      border-bottom: 1px solid rgba(32, 48, 73, 0.65);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 17px;
+      letter-spacing: 0.6px;
+      color: var(--text);
+    }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 12px var(--emerald);
+    }
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      font-size: 13.5px;
+    }
+    .nav-links a { color: var(--muted); font-weight: 500; }
+    .nav-links a:hover { color: var(--text); text-decoration: none; }
+
+    /* Hero */
+    .hero {
+      padding: 48px 0 32px;
+      text-align: center;
+    }
+    .pill-row {
+      display: inline-flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+      color: var(--muted);
+    }
+    .pill.cyan { border-color: rgba(56,189,248,.4); color: var(--cyan); background: rgba(56,189,248,.09); }
+    .pill.green { border-color: rgba(16,185,129,.4); color: var(--emerald); background: rgba(16,185,129,.09); }
+    .pill.orange { border-color: rgba(255,130,0,.45); color: var(--flipper); background: rgba(255,130,0,.1); }
+    h1 {
+      margin: 0 0 14px;
+      font-size: clamp(32px, 5vw, 50px);
+      line-height: 1.12;
+      letter-spacing: -0.02em;
+    }
+    .hero p.lead {
+      max-width: 760px;
+      margin: 0 auto 24px;
+      font-size: 17px;
+      color: var(--muted);
+    }
+
+    /* Flasher box */
+    .flasher-card {
+      max-width: 820px;
+      margin: 0 auto 26px;
+      background: linear-gradient(180deg, rgba(18, 27, 44, 0.96), rgba(11, 17, 29, 0.98));
+      border: 1px solid rgba(56, 189, 248, 0.38);
+      border-radius: 16px;
+      padding: 28px 26px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45), 0 0 36px rgba(56, 189, 248, 0.08);
+      text-align: left;
+    }
+    .flasher-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+    .flasher-top h2 {
+      margin: 0 0 4px;
+      font-size: 20px;
+      color: var(--text);
+    }
+    .flasher-top p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+    .flash-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    esp-web-install-button {
+      --esp-tools-button-color: #0284c7;
+      --esp-tools-button-text-color: #ffffff;
+      --esp-tools-button-border-radius: 10px;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #0284c7, #0ea5e9);
+      color: #fff;
+      border: 1px solid #38bdf8;
+      border-radius: 10px;
+      padding: 12px 22px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 6px 20px rgba(14, 165, 233, 0.35);
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+    .btn-primary:hover { transform: translateY(-1px); filter: brightness(1.08); }
+    .btn-sec {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 10px 15px;
+      border-radius: 10px;
+      background: #162235;
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 13.5px;
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .btn-sec:hover { border-color: var(--cyan); text-decoration: none; }
+    .btn-sec.flipper { border-color: rgba(255, 130, 0, 0.45); color: #ffd4a3; }
+    .btn-sec.flipper:hover { border-color: var(--flipper); }
+    .flash-notes {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px solid rgba(32, 48, 73, 0.7);
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .flash-notes strong { color: var(--text); }
+    .unsupported-box {
+      padding: 10px 14px;
+      border-radius: 9px;
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      background: rgba(245, 158, 11, 0.1);
+      color: #fde68a;
+      font-size: 13px;
+    }
+
+    /* Callout banner */
+    .callout {
+      max-width: 820px;
+      margin: 0 auto 44px;
+      padding: 14px 18px;
+      border-radius: 12px;
+      border: 1px solid rgba(16, 185, 129, 0.32);
+      background: rgba(16, 185, 129, 0.07);
+      font-size: 14px;
+      color: #d1fae5;
+      text-align: left;
+    }
+    .callout strong { color: #34d399; }
+
+    /* Sections */
+    section { margin-top: 48px; }
+    .sec-head {
+      margin-bottom: 18px;
+    }
+    .sec-eyebrow {
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      color: var(--cyan);
+      margin-bottom: 4px;
+    }
+    .sec-head h2 {
+      margin: 0 0 6px;
+      font-size: 25px;
+      letter-spacing: -0.01em;
+    }
+    .sec-head p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14.5px;
+      max-width: 780px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 16px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      padding: 18px 20px;
+    }
+    .card h3 {
+      margin: 0 0 8px;
+      font-size: 16px;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card p, .card li {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13.8px;
+    }
+    .card ul {
+      margin: 8px 0 0;
+      padding-left: 18px;
+    }
+    .card li { margin-bottom: 5px; }
+    .badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+    .b-req { background: rgba(56,189,248,.16); color: var(--cyan); }
+    .b-rec { background: rgba(255,130,0,.18); color: var(--flipper); }
+    .b-opt { background: rgba(167,139,250,.16); color: var(--purple); }
+
+    /* Screenshots */
+    .shot-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+    .shot-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      overflow: hidden;
+    }
+    .shot-frame {
+      background: #1a1208;
+      padding: 14px;
+      display: flex;
+      justify-content: center;
+      border-bottom: 1px solid var(--border);
+    }
+    .shot-frame img {
+      width: 100%;
+      max-width: 340px;
+      height: auto;
+      border-radius: 6px;
+      image-rendering: pixelated;
+      border: 2px solid #2c1e0c;
+    }
+    .shot-cap {
+      padding: 12px 15px;
+    }
+    .shot-cap strong { display: block; font-size: 14px; margin-bottom: 3px; }
+    .shot-cap span { font-size: 13px; color: var(--muted); }
+
+    /* Tables */
+    .tbl-wrap {
+      overflow-x: auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 13px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+    th, td {
+      text-align: left;
+      padding: 11px 14px;
+      border-bottom: 1px solid rgba(32, 48, 73, 0.7);
+      vertical-align: top;
+    }
+    tr:last-child td { border-bottom: none; }
+    th {
+      color: var(--muted);
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      background: rgba(8, 13, 22, 0.5);
+    }
+    td strong { color: var(--text); }
+
+    /* LED swatches */
+    .led-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .dot {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      vertical-align: middle;
+      margin-right: 3px;
+    }
+    .d-blue { background: #38bdf8; box-shadow: 0 0 7px #38bdf8; }
+    .d-green { background: #10b981; box-shadow: 0 0 7px #10b981; }
+    .d-amber { background: #f59e0b; box-shadow: 0 0 7px #f59e0b; }
+    .d-red { background: #ef4444; box-shadow: 0 0 7px #ef4444; }
+    .d-mag { background: #d946ef; box-shadow: 0 0 7px #d946ef; }
+
+    /* Steps */
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      counter-reset: st;
+    }
+    .step {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      padding: 16px 18px;
+      position: relative;
+    }
+    .step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      color: var(--cyan);
+      font-weight: 800;
+      font-size: 13px;
+      margin-bottom: 10px;
+    }
+    .step h3 { margin: 0 0 6px; font-size: 15px; }
+    .step p { margin: 0; font-size: 13.3px; color: var(--muted); }
+
+    footer {
+      margin-top: 58px;
+      padding-top: 22px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <nav>
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span>GHOSTWATCH</span>
+      </div>
+      <div class="nav-links">
+        <a href="#flasher">Web Flasher</a>
+        <a href="#hardware">Hardware</a>
+        <a href="#features">Features</a>
+        <a href="#hud">Flipper HUD</a>
+        <a href="#quickstart">Quick Start</a>
+        <a href="#pinout">Pinout &amp; Logs</a>
+        <a href="https://github.com/anubisdarkwatch/GhostWatch" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </nav>
+
+    <header class="hero">
+      <div class="pill-row">
+        <span class="pill cyan">v3.0 Release</span>
+        <span class="pill green">100% Defensive &amp; Passive-First</span>
+        <span class="pill orange">ESP32-C6 + Flipper Zero</span>
+      </div>
+      <h1>GhostWatch</h1>
+      <p class="lead">
+        A defensive <strong>Tri-Band RF &amp; GNSS Anti-Spoofing Sentinel</strong> for the
+        <strong>Rabbit-Labs Ghost Board (ESP32-C6)</strong> and <strong>Flipper Zero</strong>.
+        Instead of blindly trusting GPS, GhostWatch cross-checks satellites against surrounding Wi-Fi 6,
+        IEEE 802.15.4, BLE 5, and Sub-GHz RF reality—plus adds a Wi-Fi 6 CSI room tripwire,
+        RF Fingerprint Zones, and an audio Geiger Foxhunt.
+      </p>
+
+      <div id="flasher" class="flasher-card">
+        <div class="flasher-top">
+          <div>
+            <h2>1-Click Browser Flasher (ESP32-C6)</h2>
+            <p>Flash <strong>GhostWatch v3.0</strong> straight from Chrome, Edge, or Opera over USB-C—no ESP-IDF or Python required.</p>
+          </div>
+          <span class="pill cyan mono">ESP32-C6 · 4MB DIO · 80MHz</span>
+        </div>
+
+        <div class="flash-actions">
+          <esp-web-install-button manifest="manifest.json">
+            <button slot="activate" class="btn-primary">
+              &#9889; Flash GhostWatch v3.0
+            </button>
+            <span slot="unsupported" class="unsupported-box">
+              WebSerial isn't supported in this browser. Open this page in desktop <strong>Chrome</strong>, <strong>Edge</strong>, or <strong>Opera</strong>, or download the merged binary below.
+            </span>
+            <span slot="not-allowed" class="unsupported-box">
+              WebSerial requires HTTPS (or localhost).
+            </span>
+          </esp-web-install-button>
+
+          <a class="btn-sec flipper" href="firmware/ghostwatch.fap" download="ghostwatch.fap">
+            &#128044; Download Flipper App (.fap)
+          </a>
+          <a class="btn-sec" href="firmware/ghostwatch-v3.0-merged.bin" download="ghostwatch-v3.0-merged.bin">
+            &#128230; Merged .bin (0x0)
+          </a>
+          <a class="btn-sec" href="https://github.com/anubisdarkwatch/GhostWatch" target="_blank" rel="noopener">
+            Source on GitHub &rarr;
+          </a>
+        </div>
+
+        <div class="flash-notes">
+          <div>
+            <strong>1. Plug in USB-C:</strong> Connect the Ghost Board's USB-C port to your computer with a data cable.
+          </div>
+          <div>
+            <strong>2. Bootloader tip:</strong> If flashing doesn't auto-reset, hold <code>BOOT</code> while plugging in USB-C, release <code>BOOT</code>, then click <strong>Flash</strong>.
+          </div>
+          <div>
+            <strong>3. Power-cycle after flash:</strong> Unplug USB-C, seat on Flipper Zero, and launch <code>Apps &rarr; GPIO &rarr; GhostWatch</code> (5V auto-enables!).
+          </div>
+        </div>
+      </div>
+
+      <div class="callout">
+        <strong>How is GhostWatch different from GhostESP?</strong>
+        GhostESP is an offensive/pentesting wireless toolkit (deauth, Evil Portal, beacon/BLE spam, PCAP capture).
+        <strong>GhostWatch is a dedicated defensive counter-surveillance &amp; PNT sentinel</strong>:
+        zero attack spam, built specifically for GNSS anti-spoofing/jamming fusion, Tri-Band Sub-GHz + L1 + 2.4 GHz monitoring,
+        Wi-Fi 6 CSI physical motion tripwires, GPS-free RF Fingerprint Zones, and covert streaming camera / tracker foxhunting.
+      </div>
+    </header>
+
+    <!-- Hardware -->
+    <section id="hardware">
+      <div class="sec-head">
+        <div class="sec-eyebrow">Before You Flash</div>
+        <h2>What Hardware You Need</h2>
+        <p>GhostWatch is engineered for the Rabbit-Labs Ghost Board ecosystem, with graceful fallbacks if optional add-ons aren't attached.</p>
+      </div>
+      <div class="grid-3">
+        <div class="card">
+          <h3><span class="badge b-req">Required</span> ESP32-C6 GPIO Board</h3>
+          <p>Built and tuned for the <strong>Rabbit-Labs SpookyESP / Ghost Board</strong> (ESP32-C6-WROOM-1, 4MB+ flash, UART0 on GPIO 16/17). Runs Wi-Fi 6 + CSI, BLE 5 Extended Observer, IEEE 802.15.4 16-ch Energy Detection, SoftAP Web UI, and 3&times; WS2812B LEDs.</p>
+        </div>
+        <div class="card">
+          <h3><span class="badge b-rec">Recommended</span> Flipper Zero</h3>
+          <p>Runs the native 7-page <strong>GhostWatch</strong> companion app (<code>/ext/apps/GPIO/ghostwatch.fap</code>). Automatically enables <strong>5V on GPIO</strong> on launch and powers it back off on exit. Also contributes its built-in <strong>CC1101 Sub-GHz</strong> radio and piezo speaker for Geiger Foxhunt.</p>
+        </div>
+        <div class="card">
+          <h3><span class="badge b-opt">Optional</span> GNSS + MicroSD</h3>
+          <p><strong>Rabbit-Labs Quectel LC86L</strong> (or any 9600 bps NMEA GNSS module on GPIO 2) enables live satellite skyplots and spoof fusion—while built-in simulators let you test everything indoors. Add a <strong>FAT32 MicroSD</strong> card for automatic forensic logs.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Screenshots + Unique Features -->
+    <section id="features">
+      <div class="sec-head">
+        <div class="sec-eyebrow">What You're Getting Into</div>
+        <h2>Real Flipper Screens &amp; Core Capabilities</h2>
+        <p>Unmodified captures directly from a Flipper Zero docked to a Ghost Board running GhostWatch v3.0.</p>
+      </div>
+
+      <div class="shot-grid">
+        <div class="shot-card">
+          <div class="shot-frame"><img src="screenshots/1.png" alt="GhostWatch 16-channel 2.4 GHz spectrum analyzer on Flipper Zero" /></div>
+          <div class="shot-cap">
+            <strong>2/7 · Live 16-Ch 2.4 GHz Spectrum</strong>
+            <span>Real-time IEEE 802.15.4 Energy Detection across channels 11–26 with adaptive baseline ticks—no phone or SoftAP required.</span>
+          </div>
+        </div>
+        <div class="shot-card">
+          <div class="shot-frame"><img src="screenshots/2.png" alt="GhostWatch Wi-Fi 6 CSI Perimeter Sentry sparkline on Flipper Zero" /></div>
+          <div class="shot-cap">
+            <strong>5/7 · Wi-Fi 6 CSI Perimeter Sentry</strong>
+            <span>PHY-layer subcarrier multipath motion radar with an armable 5 s tripwire, vibration breach alerts, and SD breach timestamps.</span>
+          </div>
+        </div>
+        <div class="shot-card">
+          <div class="shot-frame"><img src="screenshots/3.png" alt="GhostWatch Hidden Camera and Audio Geiger Foxhunt on Flipper Zero" /></div>
+          <div class="shot-cap">
+            <strong>6/7 · Cam Detector &amp; Geiger Foxhunt</strong>
+            <span>Scores covert streaming Wi-Fi cameras &amp; locks onto any camera or BLE tracker at 2 Hz with accelerating piezo Geiger clicks.</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>&#128752; 6-Sensor GNSS Anti-Spoofing &amp; Jamming Fusion</h3>
+          <ul>
+            <li><strong>RF-Anchor Corroboration:</strong> Compares GPS displacement against ambient Wi-Fi 6, 802.15.4 &amp; BLE landmark Jaccard overlap to catch teleport spoofs and frozen replays.</li>
+            <li><strong>Uniform-SNR SDR Physics:</strong> Flags single-antenna SDR spoofers when low-horizon and zenith satellites show artificially flat C/N0 (&sigma; &lt; 2.2 dB-Hz).</li>
+            <li><strong>Kinematics, UTC Drift &amp; L1/2.4G Jamming:</strong> Catches impossible jumps (&gt;65 m/s), NMEA clock drift, constellation collapse, and broadband 2.4 GHz noise surges.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>&#128225; True Tri-Band RF Sentinel</h3>
+          <ul>
+            <li><strong>Sub-GHz (315 / 433.92 / 868.35 / 915 MHz):</strong> Passively sampled by Flipper Zero's internal CC1101 radio (drone control links &amp; Sub-GHz jammers).</li>
+            <li><strong>L1 GNSS (1575 MHz):</strong> Multi-constellation GPS, GLONASS, BeiDou, and Galileo SNR &amp; live mini polar skyplot.</li>
+            <li><strong>2.4 GHz (Ch 11–26):</strong> Hardware ESP32-C6 802.15.4 ED sweep against a slow adaptive noise floor.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>&#128205; Saved RF Fingerprint Zones (GPS-Free ID)</h3>
+          <p>Save up to 8 named RF environments (<code>HOME</code>, <code>OFFICE</code>, etc.) to NVS right from the Flipper or Web UI. GhostWatch identifies your location indoors with <strong>zero GPS fix</strong> (<code>ZN:HOME 95%</code>) and immediately flags <strong>CRITICAL</strong> if live GPS contradicts a recognized RF zone by &gt;300 m (cold-boot spoof trap).</p>
+        </div>
+        <div class="card">
+          <h3>&#128373; Kinematic RF Shadow, Drone RID &amp; 3D Maps</h3>
+          <p>Detects <strong>ASTM F3411 Drone Remote ID</strong> (BLE 5 1M/Coded PHY + Wi-Fi Beacon), tracks <strong>AirTag / SmartTag / Tile / FMDN</strong> &amp; randomized Wi-Fi probes across &gt;150 m GPS cells to score <em>following</em> trackers, and exports <strong>3D RF-extruded Google Earth KML</strong> and GeoJSON maps from the Web UI.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Flipper HUD & LEDs -->
+    <section id="hud">
+      <div class="sec-head">
+        <div class="sec-eyebrow">Field Controls</div>
+        <h2>7-Page Flipper HUD &amp; RGB Threat Gauge</h2>
+        <p>Use <strong>Left / Right</strong> on the Flipper D-Pad to cycle screens; press <strong>Back</strong> to exit and automatically power down 5V GPIO.</p>
+      </div>
+
+      <div class="tbl-wrap" style="margin-bottom: 18px;">
+        <table>
+          <thead>
+            <tr><th>Page</th><th>Screen</th><th>What It Shows</th><th>Buttons</th></tr>
+          </thead>
+          <tbody>
+            <tr><td class="mono">1/7</td><td><strong>SENTINEL</strong></td><td>Threat level, 0–100% score bar, SV/SNR, RF overlap %, active RF Zone, summary</td><td>Auto-vibrates + red LED on CRITICAL</td></tr>
+            <tr><td class="mono">2/7</td><td><strong>2.4G SPEC</strong></td><td>Live 16-bar 2.4 GHz ED spectrum (Ch 11–26) + baseline marks + Wi-Fi/15.4 counts</td><td>Live view</td></tr>
+            <tr><td class="mono">3/7</td><td><strong>SKYPLOT</strong></td><td>Mini polar GNSS radar (plotted azimuth/elevation dots), SNR, displacement, RF Zone</td><td><code>OK</code> saves current room as RF Zone</td></tr>
+            <tr><td class="mono">4/7</td><td><strong>TRI-BAND</strong></td><td>Side-by-side CC1101 Sub-GHz (315/433/868/915) + L1 GNSS + 2.4 GHz bars</td><td><code>OK</code> toggles Sub-GHz sweep ON/OFF</td></tr>
+            <tr><td class="mono">5/7</td><td><strong>CSI SENTRY</strong></td><td>Live Wi-Fi 6 CSI motion sparkline + Perimeter Tripwire armed/breach state</td><td><code>OK</code> Arm/Disarm · <code>UP</code> Recal · <code>DN</code> Clear</td></tr>
+            <tr><td class="mono">6/7</td><td><strong>FOXHUNT</strong></td><td>Cam suspects, shadow/drone counts, 2 Hz RSSI meter + piezo Geiger counter clicks</td><td><code>OK</code> Lock/Next · <code>UP</code> Mute · <code>DN</code> Stop</td></tr>
+            <tr><td class="mono">7/7</td><td><strong>CONTROL</strong></td><td>SoftAP stealth toggle, LEDs, Sim modes, Save Zone, CSI Sentry, Foxhunt, UART port</td><td><code>UP</code>/<code>DN</code> select · <code>OK</code> trigger</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr><th>Onboard LED</th><th>Sensor Role</th><th>Color Meaning</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>LED 0</strong></td>
+              <td>GNSS Sky &amp; Kinematics</td>
+              <td><span class="dot d-blue"></span>Acquiring fix &nbsp;&middot;&nbsp; <span class="dot d-green"></span>Clean fix &nbsp;&middot;&nbsp; <span class="dot d-amber"></span>SNR/constellation drop &nbsp;&middot;&nbsp; <span class="dot d-red"></span>Spoof / teleport strobe</td>
+            </tr>
+            <tr>
+              <td><strong>LED 1</strong></td>
+              <td>RF Anchor Corroboration</td>
+              <td><span class="dot d-blue"></span>Learning anchors &nbsp;&middot;&nbsp; <span class="dot d-green"></span>GPS matches ambient RF &nbsp;&middot;&nbsp; <span class="dot d-red"></span>GPS vs. RF mismatch strobe</td>
+            </tr>
+            <tr>
+              <td><strong>LED 2</strong></td>
+              <td>2.4 GHz ED Noise Floor</td>
+              <td><span class="dot d-green"></span>Nominal floor &nbsp;&middot;&nbsp; <span class="dot d-amber"></span>Congested &nbsp;&middot;&nbsp; <span class="dot d-mag"></span>Broadband jamming surge strobe</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Quick Start -->
+    <section id="quickstart">
+      <div class="sec-head">
+        <div class="sec-eyebrow">Zero to Operational in 2 Minutes</div>
+        <h2>First-Boot Quick Start</h2>
+      </div>
+      <div class="steps">
+        <div class="step">
+          <div class="step-num">1</div>
+          <h3>Flash the Ghost Board</h3>
+          <p>Click <strong>Flash GhostWatch v3.0</strong> above in Chrome or Edge while connected via USB-C. Wait ~15 seconds for hash verification.</p>
+        </div>
+        <div class="step">
+          <div class="step-num">2</div>
+          <h3>Install Flipper App</h3>
+          <p>Install <strong>GhostWatch</strong> from the Flipper Apps Catalog (or copy <code>ghostwatch.fap</code> to <code>/ext/apps/GPIO/</code> via qFlipper).</p>
+        </div>
+        <div class="step">
+          <div class="step-num">3</div>
+          <h3>Dock &amp; Launch</h3>
+          <p>Seat the Ghost Board on your Flipper and open <code>Apps &rarr; GPIO &rarr; GhostWatch</code>. 5V GPIO enables automatically and telemetry connects in ~1 s.</p>
+        </div>
+        <div class="step">
+          <div class="step-num">4</div>
+          <h3>Test Indoors or Web UI</h3>
+          <p>Cycle <strong>Sim</strong> on page <code>7/7</code> (<code>teleport</code>, <code>snr</code>, <code>jam</code>, <code>drone</code>) or join Wi-Fi <code>GhostWatch</code> (pass: <code>ghostwatch</code>) and open <code>http://192.168.4.1</code>.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pinout & Logs -->
+    <section id="pinout">
+      <div class="sec-head">
+        <div class="sec-eyebrow">Hardware Configuration &amp; Forensics</div>
+        <h2>Default Pinout, Live Remapping &amp; SD Logs</h2>
+        <p>Every GPIO pin can be remapped at runtime over USB-C Serial CLI (<code>115200 8N1</code>) and saved to NVS—no recompiling required.</p>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Default RL Ghost Board Pinout</h3>
+          <ul>
+            <li><strong>Flipper UART0 Bridge:</strong> <code>GPIO 16 (TX)</code> / <code>GPIO 17 (RX)</code> &rarr; Flipper Pins <code>13 / 14</code> @ <code>115200</code></li>
+            <li><strong>GNSS Module (UART1):</strong> <code>RX = GPIO 2</code>, <code>TX = -1</code> @ <code>9600 bps</code> (Quectel LC86L default)</li>
+            <li><strong>RGB Threat LEDs (3&times; WS2812B):</strong> <code>GPIO 10</code> (test any pin live with <code>ledtest &lt;gpio&gt;</code>)</li>
+            <li><strong>MicroSD SPI:</strong> <code>CS=23</code>, <code>CLK=19</code>, <code>MOSI=18</code>, <code>MISO=20</code> (falls back to RAM if no card)</li>
+          </ul>
+          <pre>pinout
+setpin gps_rx 2
+save
+reboot</pre>
+        </div>
+        <div class="card">
+          <h3>MicroSD Forensic Logs &amp; CLI Tools</h3>
+          <p>Insert any FAT32 MicroSD card into the Ghost Board to automatically record:</p>
+          <ul>
+            <li><code>/GHOSTWATCH/gw_0001.jsonl</code> — Continuous telemetry snapshots (GNSS, SNR &sigma;, RF counts, Jaccard, ED delta, threat score)</li>
+            <li><code>/GHOSTWATCH/alerts.csv</code> — Timestamped WARNING &amp; CRITICAL spoofing/jamming incidents</li>
+            <li><code>/GHOSTWATCH/sentry_breaches.csv</code> — Timestamped CSI Perimeter Tripwire motion breaches</li>
+          </ul>
+          <pre># Useful USB-C Serial CLI commands (115200 bps):
+status | sats | rf | ed | csi | sentry on
+cams   | fox next | zone save HOME | ap off</pre>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <div><strong>GhostWatch v3.0</strong> · MIT License · Defensive RF &amp; PNT Sentinel</div>
+      <div>
+        <a href="https://github.com/anubisdarkwatch/GhostWatch" target="_blank" rel="noopener">GitHub Repository</a>
+        &nbsp;&middot;&nbsp;
+        <a href="firmware/ghostwatch-v3.0-merged.bin" download>Offline Merged Firmware</a>
+        &nbsp;&middot;&nbsp;
+        <a href="firmware/ghostwatch.fap" download>Flipper .fap</a>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>
