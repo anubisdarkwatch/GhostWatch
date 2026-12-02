@@ -1,0 +1,16 @@
+# ESP-IDF build artifacts
+build/
+*.bin
+sdkconfig.old
+managed_components/
+
+# Flipper app local venv & build output
+flipper_app/.venv/
+flipper_app/skyshield_companion/dist/
+flipper_app/skyshield_companion/.vscode/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.pyc
+__pycache__/
