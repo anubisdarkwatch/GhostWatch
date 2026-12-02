@@ -8,39 +8,39 @@
 #include "nvs_flash.h"
 
 static const char *TAG = "board_cfg";
-static const char *NVS_NS = "skyshield";
+static const char *NVS_NS = "ghostwatch";
 static const char *NVS_KEY_BLOB = "cfg_v2";
 
-static skyshield_config_t s_cfg;
+static ghostwatch_config_t s_cfg;
 
-static void apply_kconfig_defaults(skyshield_config_t *c)
+static void apply_kconfig_defaults(ghostwatch_config_t *c)
 {
     memset(c, 0, sizeof(*c));
-    c->gps_uart_num  = CONFIG_SKYSHIELD_GPS_UART_NUM;
-    c->gps_rx_pin    = CONFIG_SKYSHIELD_GPS_RX_PIN;
-    c->gps_tx_pin    = CONFIG_SKYSHIELD_GPS_TX_PIN;
-    c->gps_baud      = CONFIG_SKYSHIELD_GPS_BAUD;
+    c->gps_uart_num  = CONFIG_GHOSTWATCH_GPS_UART_NUM;
+    c->gps_rx_pin    = CONFIG_GHOSTWATCH_GPS_RX_PIN;
+    c->gps_tx_pin    = CONFIG_GHOSTWATCH_GPS_TX_PIN;
+    c->gps_baud      = CONFIG_GHOSTWATCH_GPS_BAUD;
 
-    c->led_pin       = CONFIG_SKYSHIELD_LED_PIN;
-    c->led_count     = CONFIG_SKYSHIELD_LED_COUNT;
+    c->led_pin       = CONFIG_GHOSTWATCH_LED_PIN;
+    c->led_count     = CONFIG_GHOSTWATCH_LED_COUNT;
     c->led_mode      = LED_MODE_NORMAL;
 
-    c->sd_cs_pin     = CONFIG_SKYSHIELD_SD_CS_PIN;
-    c->sd_clk_pin    = CONFIG_SKYSHIELD_SD_CLK_PIN;
-    c->sd_mosi_pin   = CONFIG_SKYSHIELD_SD_MOSI_PIN;
-    c->sd_miso_pin   = CONFIG_SKYSHIELD_SD_MISO_PIN;
+    c->sd_cs_pin     = CONFIG_GHOSTWATCH_SD_CS_PIN;
+    c->sd_clk_pin    = CONFIG_GHOSTWATCH_SD_CLK_PIN;
+    c->sd_mosi_pin   = CONFIG_GHOSTWATCH_SD_MOSI_PIN;
+    c->sd_miso_pin   = CONFIG_GHOSTWATCH_SD_MISO_PIN;
 
-#ifdef CONFIG_SKYSHIELD_AP_AUTOSTART
+#ifdef CONFIG_GHOSTWATCH_AP_AUTOSTART
     c->ap_autostart  = true;
 #else
     c->ap_autostart  = false;
 #endif
-    strncpy(c->ap_ssid, CONFIG_SKYSHIELD_AP_SSID, sizeof(c->ap_ssid) - 1);
-    strncpy(c->ap_pass, CONFIG_SKYSHIELD_AP_PASS, sizeof(c->ap_pass) - 1);
+    strncpy(c->ap_ssid, CONFIG_GHOSTWATCH_AP_SSID, sizeof(c->ap_ssid) - 1);
+    strncpy(c->ap_pass, CONFIG_GHOSTWATCH_AP_PASS, sizeof(c->ap_pass) - 1);
 
-    c->anchor_move_m = CONFIG_SKYSHIELD_ANCHOR_MOVE_M;
-    c->max_speed_mps = CONFIG_SKYSHIELD_MAX_SPEED_MPS;
-    c->jam_delta_db  = CONFIG_SKYSHIELD_JAM_DELTA_DB;
+    c->anchor_move_m = CONFIG_GHOSTWATCH_ANCHOR_MOVE_M;
+    c->max_speed_mps = CONFIG_GHOSTWATCH_MAX_SPEED_MPS;
+    c->jam_delta_db  = CONFIG_GHOSTWATCH_JAM_DELTA_DB;
 }
 
 esp_err_t board_config_init(void)
@@ -51,7 +51,7 @@ esp_err_t board_config_init(void)
     esp_err_t err = nvs_open(NVS_NS, NVS_READONLY, &h);
     if (err == ESP_OK) {
         size_t len = sizeof(s_cfg);
-        skyshield_config_t loaded;
+        ghostwatch_config_t loaded;
         err = nvs_get_blob(h, NVS_KEY_BLOB, &loaded, &len);
         if (err == ESP_OK && len == sizeof(s_cfg)) {
             s_cfg = loaded;
@@ -69,12 +69,12 @@ esp_err_t board_config_init(void)
     return ESP_OK;
 }
 
-const skyshield_config_t *board_config_get(void)
+const ghostwatch_config_t *board_config_get(void)
 {
     return &s_cfg;
 }
 
-skyshield_config_t *board_config_get_mut(void)
+ghostwatch_config_t *board_config_get_mut(void)
 {
     return &s_cfg;
 }

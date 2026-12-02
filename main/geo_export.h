@@ -35,7 +35,7 @@ void geo_export_init(void);
 void geo_export_record(uint64_t now_ms,
                        const gnss_state_t *gnss,
                        const rf_snapshot_t *rf,
-                       const skyshield_report_t *rep);
+                       const ghostwatch_report_t *rep);
 
 /** Stream a 3D Google Earth KML document directly over HTTP chunked response. */
 esp_err_t geo_export_send_kml(httpd_req_t *req, const drone_snapshot_t *drones, const rf_snapshot_t *rf);

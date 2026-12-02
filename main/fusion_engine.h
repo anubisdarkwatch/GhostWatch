@@ -14,7 +14,7 @@ typedef enum {
     THREAT_ADVISORY = 1,
     THREAT_WARNING  = 2,
     THREAT_CRITICAL = 3,
-} skyshield_threat_level_t;
+} ghostwatch_threat_level_t;
 
 /* Bitmask of active corroborated anomaly flags */
 enum {
@@ -35,7 +35,7 @@ typedef struct {
 } fusion_thresholds_t;
 
 typedef struct {
-    skyshield_threat_level_t level;
+    ghostwatch_threat_level_t level;
     uint8_t  fused_score;          /* 0..100 overall threat index */
     uint32_t alert_flags;
 
@@ -57,7 +57,7 @@ typedef struct {
 
     /* Summary reason text */
     char     summary[96];
-} skyshield_report_t;
+} ghostwatch_report_t;
 
 typedef struct {
     /* Previous fix for kinematic delta */
@@ -100,10 +100,10 @@ void fusion_evaluate(fusion_ctx_t *ctx,
                      const rf_snapshot_t *rf,
                      const fusion_thresholds_t *thr,
                      uint64_t now_ms,
-                     skyshield_report_t *out);
+                     ghostwatch_report_t *out);
 
 /** Human-readable threat level string. */
-const char *fusion_level_name(skyshield_threat_level_t lvl);
+const char *fusion_level_name(ghostwatch_threat_level_t lvl);
 
 #ifdef __cplusplus
 }

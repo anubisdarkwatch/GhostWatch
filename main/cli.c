@@ -14,11 +14,11 @@
 #include "rf_scanner.h"
 #include "rf_zones.h"
 #include "sd_logger.h"
-#include "skyshield_app.h"
+#include "ghostwatch_app.h"
 
 static void print_help(void)
 {
-    printf("\n=== GhostWatch-C6 v3.0 CLI (USB / Flipper UART) ===\n"
+    printf("\n=== GhostWatch v3.0 CLI (USB / Flipper UART) ===\n"
            "  status                       Show fused threat status & telemetry\n"
            "  sats                         Show multi-constellation GNSS skyplot table\n"
            "  rf                           Show Wi-Fi 6, 802.15.4 & BLE ambient anchors\n"
@@ -42,20 +42,20 @@ static void print_help(void)
            "  save / resetpins / reboot    Persist NVS config or reboot\n\n");
 }
 
-static skyshield_telemetry_t *cli_get_telemetry_alloc(void)
+static ghostwatch_telemetry_t *cli_get_telemetry_alloc(void)
 {
-    skyshield_telemetry_t *t = (skyshield_telemetry_t *)malloc(sizeof(*t));
+    ghostwatch_telemetry_t *t = (ghostwatch_telemetry_t *)malloc(sizeof(*t));
     if (!t) {
         printf("Out of memory.\n");
         return NULL;
     }
-    skyshield_get_telemetry(t);
+    ghostwatch_get_telemetry(t);
     return t;
 }
 
 static void print_status(void)
 {
-    skyshield_telemetry_t *t = cli_get_telemetry_alloc();
+    ghostwatch_telemetry_t *t = cli_get_telemetry_alloc();
     if (!t) return;
 
     printf("\n[GHOSTWATCH] Level=%s Score=%u/100 Sim=%s SD=%s AP=%s\n",
@@ -85,7 +85,7 @@ static void print_status(void)
 
 static void print_sats(void)
 {
-    skyshield_telemetry_t *t = cli_get_telemetry_alloc();
+    ghostwatch_telemetry_t *t = cli_get_telemetry_alloc();
     if (!t) return;
     printf("\nCONST PRN  ELV  AZM  SNR  USE\n");
     for (uint8_t i = 0; i < t->gnss.sat_count; i++) {
@@ -103,7 +103,7 @@ static void print_sats(void)
 
 static void print_rf(void)
 {
-    skyshield_telemetry_t *t = cli_get_telemetry_alloc();
+    ghostwatch_telemetry_t *t = cli_get_telemetry_alloc();
     if (!t) return;
     printf("\nTYPE   ID                 CH  RSSI  FLAGS\n");
     for (uint8_t i = 0; i < t->rf.anchor_count; i++) {
@@ -128,7 +128,7 @@ static void print_rf(void)
 
 static void print_ed(void)
 {
-    skyshield_telemetry_t *t = cli_get_telemetry_alloc();
+    ghostwatch_telemetry_t *t = cli_get_telemetry_alloc();
     if (!t) return;
     printf("\n2.4 GHz IEEE 802.15.4 ED Spectrum (sweeps=%lu baseline=%s)\n",
            (unsigned long)t->rf.ed_sweeps, t->rf.ed_baseline_ready ? "LOCKED" : "WARMUP");
@@ -149,7 +149,7 @@ static void print_ed(void)
 
 static void print_pinout(void)
 {
-    const skyshield_config_t *c = board_config_get();
+    const ghostwatch_config_t *c = board_config_get();
     printf("\n=== Active Pinout (save + reboot to apply hardware pin changes) ===\n"
            "  gps_rx        = GPIO %d  (connect to Rabbit-Labs GPS TX)\n"
            "  gps_tx        = GPIO %d  (connect to Rabbit-Labs GPS RX)\n"
@@ -184,7 +184,7 @@ static void process_line(char *line)
     } else if (strcasecmp(cmd, "pinout") == 0) {
         print_pinout();
     } else if (strcasecmp(cmd, "rebaseline") == 0) {
-        skyshield_reset_baseline();
+        ghostwatch_reset_baseline();
         printf("RF-anchor & sky baseline reset.\n");
     } else if (strcasecmp(cmd, "save") == 0) {
         esp_err_t e = board_config_save();
@@ -193,22 +193,22 @@ static void process_line(char *line)
         board_config_reset_defaults();
         printf("Reset to Kconfig defaults & saved. Run 'reboot' to apply.\n");
     } else if (strcasecmp(cmd, "reboot") == 0) {
-        printf("Rebooting GhostWatch-C6...\n");
+        printf("Rebooting GhostWatch...\n");
         vTaskDelay(pdMS_TO_TICKS(150));
         esp_restart();
     } else if (strcasecmp(cmd, "sim") == 0) {
         char *arg = strtok(NULL, " \t\r\n");
         if (!arg) {
             printf("Current sim: %s\n", spoof_sim_mode_name(spoof_sim_get_mode()));
-        } else if (strcasecmp(arg, "off") == 0)      { skyshield_set_sim_mode(SIM_MODE_OFF);            printf("Sim OFF (live GPS).\n"); }
-        else if (strcasecmp(arg, "walk") == 0)       { skyshield_set_sim_mode(SIM_MODE_NORMAL_WALK);    printf("Sim: NORMAL WALK.\n"); }
-        else if (strcasecmp(arg, "teleport") == 0)   { skyshield_set_sim_mode(SIM_MODE_TELEPORT_SPOOF); printf("Sim: TELEPORT SPOOF.\n"); }
-        else if (strcasecmp(arg, "snr") == 0)        { skyshield_set_sim_mode(SIM_MODE_MEACONING_SNR);  printf("Sim: UNIFORM-SNR SDR SPOOF.\n"); }
-        else if (strcasecmp(arg, "jam") == 0)        { skyshield_set_sim_mode(SIM_MODE_JAMMING_24G);    printf("Sim: 2.4G + L1 JAMMING.\n"); }
-        else if (strcasecmp(arg, "drone") == 0)      { skyshield_set_sim_mode(SIM_MODE_DRONE_DEMO);     printf("Sim: DRONE REMOTE ID DEMO.\n"); }
+        } else if (strcasecmp(arg, "off") == 0)      { ghostwatch_set_sim_mode(SIM_MODE_OFF);            printf("Sim OFF (live GPS).\n"); }
+        else if (strcasecmp(arg, "walk") == 0)       { ghostwatch_set_sim_mode(SIM_MODE_NORMAL_WALK);    printf("Sim: NORMAL WALK.\n"); }
+        else if (strcasecmp(arg, "teleport") == 0)   { ghostwatch_set_sim_mode(SIM_MODE_TELEPORT_SPOOF); printf("Sim: TELEPORT SPOOF.\n"); }
+        else if (strcasecmp(arg, "snr") == 0)        { ghostwatch_set_sim_mode(SIM_MODE_MEACONING_SNR);  printf("Sim: UNIFORM-SNR SDR SPOOF.\n"); }
+        else if (strcasecmp(arg, "jam") == 0)        { ghostwatch_set_sim_mode(SIM_MODE_JAMMING_24G);    printf("Sim: 2.4G + L1 JAMMING.\n"); }
+        else if (strcasecmp(arg, "drone") == 0)      { ghostwatch_set_sim_mode(SIM_MODE_DRONE_DEMO);     printf("Sim: DRONE REMOTE ID DEMO.\n"); }
         else printf("Usage: sim <off|walk|teleport|snr|jam|drone>\n");
     } else if (strcasecmp(cmd, "drones") == 0) {
-        skyshield_telemetry_t *t = cli_get_telemetry_alloc();
+        ghostwatch_telemetry_t *t = cli_get_telemetry_alloc();
         if (!t) return;
         printf("\nDrone Remote ID Tracks (%u):\n", t->drones.count);
         for (uint8_t i = 0; i < t->drones.count; i++) {
@@ -219,7 +219,7 @@ static void process_line(char *line)
         }
         free(t);
     } else if (strcasecmp(cmd, "csi") == 0) {
-        skyshield_telemetry_t *t = cli_get_telemetry_alloc();
+        ghostwatch_telemetry_t *t = cli_get_telemetry_alloc();
         if (!t) return;
         printf("\nWi-Fi 6 CSI Radar: en=%s locked=%s target=%02X:%02X:%02X:%02X:%02X:%02X (%ddBm) motion=%u/100 thresh=%u alert=%s frames=%lu\n",
                t->csi.enabled ? "YES" : "NO", t->csi.locked ? "YES" : "NO",
@@ -229,7 +229,7 @@ static void process_line(char *line)
                t->csi.motion_alert ? "MOTION!" : "quiet", (unsigned long)t->csi.frames_rx);
         free(t);
     } else if (strcasecmp(cmd, "shadow") == 0) {
-        skyshield_telemetry_t *t = cli_get_telemetry_alloc();
+        ghostwatch_telemetry_t *t = cli_get_telemetry_alloc();
         if (!t) return;
         printf("\nRF Shadow Detector (cell=%u suspects=%u trackers=%u total=%u):\n",
                t->shadows.current_cell_id, t->shadows.suspect_count,
@@ -256,7 +256,7 @@ static void process_line(char *line)
             csi_radar_clear_breaches();
             printf("CSI Sentry breach log cleared.\n");
         } else {
-            skyshield_telemetry_t *t = cli_get_telemetry_alloc();
+            ghostwatch_telemetry_t *t = cli_get_telemetry_alloc();
             if (!t) return;
             printf("\nCSI Sentry: %s (arming=%us breaches=%u thresh=%u)\n",
                    t->csi.sentry_armed ? (t->csi.sentry_breach_active ? "BREACH!" : "ARMED") : "DISARMED",
@@ -269,7 +269,7 @@ static void process_line(char *line)
             free(t);
         }
     } else if (strcasecmp(cmd, "cams") == 0) {
-        skyshield_telemetry_t *t = cli_get_telemetry_alloc();
+        ghostwatch_telemetry_t *t = cli_get_telemetry_alloc();
         if (!t) return;
         printf("\nStreaming Camera / Covert Emitter Candidates (suspects=%u total=%u):\n",
                t->camfox.suspect_count, t->camfox.count);
@@ -285,7 +285,7 @@ static void process_line(char *line)
     } else if (strcasecmp(cmd, "fox") == 0) {
         char *arg = strtok(NULL, " \t\r\n");
         if (!arg) {
-            skyshield_telemetry_t *t = cli_get_telemetry_alloc();
+            ghostwatch_telemetry_t *t = cli_get_telemetry_alloc();
             if (!t) return;
             if (t->camfox.fox.active) {
                 const foxhunt_state_t *f = &t->camfox.fox;
@@ -316,7 +316,7 @@ static void process_line(char *line)
     } else if (strcasecmp(cmd, "zone") == 0) {
         char *sub = strtok(NULL, " \t\r\n");
         if (!sub || strcasecmp(sub, "list") == 0) {
-            skyshield_telemetry_t *t = cli_get_telemetry_alloc();
+            ghostwatch_telemetry_t *t = cli_get_telemetry_alloc();
             if (!t) return;
             printf("\nRF Fingerprint Zones (%u saved) | Active: %s (%u%%)%s\n",
                    t->zones.zone_count,
@@ -329,7 +329,7 @@ static void process_line(char *line)
             free(t);
         } else if (strcasecmp(sub, "save") == 0) {
             char *nm = strtok(NULL, " \t\r\n");
-            esp_err_t e = skyshield_save_rf_zone(nm);
+            esp_err_t e = ghostwatch_save_rf_zone(nm);
             printf("Zone save '%s': %s\n", nm ? nm : "AUTO", esp_err_to_name(e));
         } else if (strcasecmp(sub, "del") == 0) {
             char *nm = strtok(NULL, " \t\r\n");
@@ -364,9 +364,9 @@ static void process_line(char *line)
         else printf("Usage: ap <on|off>\n");
     } else if (strcasecmp(cmd, "stream") == 0) {
         char *arg = strtok(NULL, " \t\r\n");
-        if (arg && strcasecmp(arg, "on") == 0)       { skyshield_set_stream(true);  printf("Stream ON\n"); }
-        else if (arg && strcasecmp(arg, "off") == 0) { skyshield_set_stream(false); printf("Stream OFF\n"); }
-        else printf("Stream is %s\n", skyshield_get_stream() ? "ON" : "OFF");
+        if (arg && strcasecmp(arg, "on") == 0)       { ghostwatch_set_stream(true);  printf("Stream ON\n"); }
+        else if (arg && strcasecmp(arg, "off") == 0) { ghostwatch_set_stream(false); printf("Stream OFF\n"); }
+        else printf("Stream is %s\n", ghostwatch_get_stream() ? "ON" : "OFF");
     } else if (strcasecmp(cmd, "setpin") == 0) {
         char *k = strtok(NULL, " \t\r\n");
         char *v = strtok(NULL, " \t\r\n");
@@ -376,7 +376,7 @@ static void process_line(char *line)
             printf("Invalid key or GPIO (ESP32-C6 valid: -1 or 0..23). Run 'pinout'.\n");
         }
     } else if (strcasecmp(cmd, "log") == 0) {
-        skyshield_log_entry_t *entries = (skyshield_log_entry_t *)malloc(16 * sizeof(*entries));
+        ghostwatch_log_entry_t *entries = (ghostwatch_log_entry_t *)malloc(16 * sizeof(*entries));
         if (!entries) {
             printf("Out of memory.\n");
             return;
@@ -386,7 +386,7 @@ static void process_line(char *line)
         for (size_t i = 0; i < n; i++) {
             printf("  [%lus] %-8s sc=%u jacc=%.0f%% ed=+%.1fdB | %s\n",
                    (unsigned long)entries[i].uptime_s,
-                   fusion_level_name((skyshield_threat_level_t)entries[i].level),
+                   fusion_level_name((ghostwatch_threat_level_t)entries[i].level),
                    entries[i].score, entries[i].rf_jaccard * 100.0f,
                    entries[i].ed_delta_db, entries[i].summary);
         }
@@ -403,7 +403,7 @@ static void cli_task(void *arg)
     size_t pos = 0;
 
     vTaskDelay(pdMS_TO_TICKS(800));
-    printf("\nGhostWatch-C6 ready. Type 'help' for commands.\n> ");
+    printf("\nGhostWatch ready. Type 'help' for commands.\n> ");
     fflush(stdout);
 
     while (1) {

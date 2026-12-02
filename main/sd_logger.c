@@ -20,7 +20,7 @@ static sdmmc_card_t *s_card = NULL;
 static char s_session_path[64] = "RAM-ONLY";
 static SemaphoreHandle_t s_log_mutex = NULL;
 
-static skyshield_log_entry_t s_ring[LOG_RING_MAX];
+static ghostwatch_log_entry_t s_ring[LOG_RING_MAX];
 static size_t s_ring_head = 0;
 static size_t s_ring_count = 0;
 static uint32_t s_last_alert_flags = 0;
@@ -32,7 +32,7 @@ esp_err_t sd_logger_init(void)
         s_log_mutex = xSemaphoreCreateMutex();
     }
 
-    const skyshield_config_t *cfg = board_config_get();
+    const ghostwatch_config_t *cfg = board_config_get();
     if (cfg->sd_cs_pin < 0 || cfg->sd_clk_pin < 0 || cfg->sd_mosi_pin < 0 || cfg->sd_miso_pin < 0) {
         ESP_LOGW(TAG, "MicroSD disabled by pinout; using RAM ring buffer");
         return ESP_OK;
@@ -112,7 +112,7 @@ const char *sd_logger_session_path(void)
 void sd_logger_record(uint64_t now_ms,
                       const gnss_state_t *gnss,
                       const rf_snapshot_t *rf,
-                      const skyshield_report_t *rep)
+                      const ghostwatch_report_t *rep)
 {
     if (!gnss || !rf || !rep) return;
 
@@ -122,7 +122,7 @@ void sd_logger_record(uint64_t now_ms,
         ((rep->alert_flags != s_last_alert_flags) || (up_s >= s_last_alert_uptime + 5U));
 
     if (should_push_alert && s_log_mutex && xSemaphoreTake(s_log_mutex, pdMS_TO_TICKS(20)) == pdTRUE) {
-        skyshield_log_entry_t *e = &s_ring[s_ring_head];
+        ghostwatch_log_entry_t *e = &s_ring[s_ring_head];
         e->uptime_s = up_s;
         e->utc_sec = gnss->utc_time_sec;
         e->level = (uint8_t)rep->level;
@@ -189,7 +189,7 @@ void sd_logger_record_csi_breach(uint32_t uptime_s, uint8_t motion_score, uint8_
     fclose(f);
 }
 
-size_t sd_logger_get_recent_alerts(skyshield_log_entry_t *out, size_t max_entries)
+size_t sd_logger_get_recent_alerts(ghostwatch_log_entry_t *out, size_t max_entries)
 {
     if (!out || max_entries == 0 || !s_log_mutex) return 0;
     size_t copied = 0;

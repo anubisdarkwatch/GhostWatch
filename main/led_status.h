@@ -15,13 +15,13 @@ extern "C" {
 esp_err_t led_status_init(void);
 
 /** Change brightness/stealth mode at runtime. */
-void led_status_set_mode(skyshield_led_mode_t mode);
+void led_status_set_mode(ghostwatch_led_mode_t mode);
 
 /** Re-initialize WS2812B output on a new GPIO at runtime and flash a bright test pattern. */
 esp_err_t led_status_test_pin(int8_t gpio_pin);
 
 /** Update the 3 RGB threat indicators from the latest telemetry snapshot. */
-void led_status_update(const skyshield_report_t *rep,
+void led_status_update(const ghostwatch_report_t *rep,
                        const gnss_state_t *gnss,
                        const rf_snapshot_t *rf,
                        uint32_t anim_tick);

@@ -25,7 +25,7 @@ void geo_export_init(void)
 void geo_export_record(uint64_t now_ms,
                        const gnss_state_t *gnss,
                        const rf_snapshot_t *rf,
-                       const skyshield_report_t *rep)
+                       const ghostwatch_report_t *rep)
 {
     if (!gnss || !rf || !rep || !gnss->has_fix) return;
     bool urgent = (rep->level >= THREAT_WARNING);
@@ -88,7 +88,7 @@ esp_err_t geo_export_send_kml(httpd_req_t *req, const drone_snapshot_t *drones, 
     const char *hdr =
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
         "<kml xmlns=\"http://www.opengis.net/kml/2.2\"><Document>\n"
-        "<name>GhostWatch-C6 RF &amp; GNSS Sentinel Map</name>\n"
+        "<name>GhostWatch RF &amp; GNSS Sentinel Map</name>\n"
         "<Style id=\"trk\"><LineStyle><color>ff38bdf8</color><width>3</width></LineStyle>"
         "<PolyStyle><color>5510b981</color></PolyStyle></Style>\n"
         "<Style id=\"alrt\"><IconStyle><color>ff4444ef</color><scale>1.2</scale></IconStyle></Style>\n"
@@ -117,7 +117,7 @@ esp_err_t geo_export_send_kml(httpd_req_t *req, const drone_snapshot_t *drones, 
                     "<Placemark><name>%s (%u/100)</name><styleUrl>#alrt</styleUrl>"
                     "<description>Up:%lus Flags:0x%02lX WiFi:%u 802.15.4:%u BLE:%u ED:+%.1fdB</description>"
                     "<Point><coordinates>%.6f,%.6f,10</coordinates></Point></Placemark>\n",
-                    fusion_level_name((skyshield_threat_level_t)pts[i].threat_level),
+                    fusion_level_name((ghostwatch_threat_level_t)pts[i].threat_level),
                     pts[i].threat_score, (unsigned long)pts[i].uptime_s,
                     (unsigned long)pts[i].flags, pts[i].wifi_cnt, pts[i].i154_cnt, pts[i].ble_cnt,
                     pts[i].ed_delta_db, pts[i].lon, pts[i].lat);
@@ -174,7 +174,7 @@ esp_err_t geo_export_send_geojson(httpd_req_t *req, const drone_snapshot_t *dron
             first ? "" : ",",
             pts[i].lon, pts[i].lat, pts[i].alt_m,
             (unsigned long)pts[i].uptime_s,
-            fusion_level_name((skyshield_threat_level_t)pts[i].threat_level),
+            fusion_level_name((ghostwatch_threat_level_t)pts[i].threat_level),
             pts[i].threat_score, pts[i].wifi_cnt, pts[i].i154_cnt, pts[i].ble_cnt,
             pts[i].ed_delta_db, (unsigned long)pts[i].flags);
         httpd_resp_sendstr_chunk(req, buf);

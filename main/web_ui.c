@@ -14,7 +14,7 @@
 #include "rf_scanner.h"
 #include "rf_zones.h"
 #include "sd_logger.h"
-#include "skyshield_app.h"
+#include "ghostwatch_app.h"
 
 static const char *TAG = "web_ui";
 static httpd_handle_t s_httpd = NULL;
@@ -22,7 +22,7 @@ static httpd_handle_t s_httpd = NULL;
 static const char INDEX_HTML[] =
 "<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'>"
 "<meta name='viewport' content='width=device-width,initial-scale=1'>"
-"<title>GhostWatch-C6 v3.0 Tactical Sentinel</title>"
+"<title>GhostWatch v3.0 Tactical Sentinel</title>"
 "<style>"
 ":root{--bg:#0b0f17;--card:#121926;--bd:#1f2a3d;--tx:#e5edf7;--mut:#7f92ad;"
 "--ok:#10b981;--adv:#38bdf8;--warn:#f59e0b;--crit:#ef4444;--purp:#a78bfa;}"
@@ -60,7 +60,7 @@ static const char INDEX_HTML[] =
 "th,td{text-align:left;padding:5px 6px;border-bottom:1px solid #1e293b}"
 "th{color:var(--mut);font-weight:600}"
 "</style></head><body>"
-"<div class='top'><div><h1>GHOSTWATCH-C6 <span style='color:var(--adv);font-size:12px'>v3.0</span></h1>"
+"<div class='top'><div><h1>GHOSTWATCH <span style='color:var(--adv);font-size:12px'>v3.0</span></h1>"
 "<div style='color:var(--mut);font-size:12px'>GNSS Sentinel &bull; CSI Sentry &bull; RF Zones &bull; Cam Foxhunt</div></div>"
 "<div id='meta' class='mono' style='font-size:12px;color:var(--mut)'>connecting...</div></div>"
 "<div id='banner' class='banner b-NOMINAL'><div>"
@@ -301,13 +301,13 @@ static esp_err_t handle_index(httpd_req_t *req)
 
 static esp_err_t handle_api_status(httpd_req_t *req)
 {
-    skyshield_telemetry_t *t = (skyshield_telemetry_t *)malloc(sizeof(*t));
+    ghostwatch_telemetry_t *t = (ghostwatch_telemetry_t *)malloc(sizeof(*t));
     if (!t) {
         httpd_resp_send_500(req);
         return ESP_FAIL;
     }
-    skyshield_get_telemetry(t);
-    const skyshield_config_t *cfg = board_config_get();
+    ghostwatch_get_telemetry(t);
+    const ghostwatch_config_t *cfg = board_config_get();
 
     const size_t cap = 12288;
     char *buf = (char *)malloc(cap);
@@ -461,14 +461,14 @@ static esp_err_t handle_api_status(httpd_req_t *req)
 
     /* Recent Alerts */
     pos += (size_t)snprintf(buf + pos, cap - pos, "]},\"logs\":[");
-    skyshield_log_entry_t *entries = (skyshield_log_entry_t *)malloc(10 * sizeof(*entries));
+    ghostwatch_log_entry_t *entries = (ghostwatch_log_entry_t *)malloc(10 * sizeof(*entries));
     size_t nlog = entries ? sd_logger_get_recent_alerts(entries, 10) : 0;
     for (size_t i = 0; i < nlog && pos + 180 < cap; i++) {
         pos += (size_t)snprintf(buf + pos, cap - pos,
             "%s{\"t\":%lu,\"lvl\":\"%s\",\"sc\":%u,\"jacc\":%.2f,\"ed_d\":%.1f,\"sum\":",
             i ? "," : "",
             (unsigned long)entries[i].uptime_s,
-            fusion_level_name((skyshield_threat_level_t)entries[i].level),
+            fusion_level_name((ghostwatch_threat_level_t)entries[i].level),
             entries[i].score, entries[i].rf_jaccard, entries[i].ed_delta_db);
         json_append_escaped(buf, cap, &pos, entries[i].summary);
         if (pos + 2 < cap) {
@@ -491,12 +491,12 @@ static esp_err_t handle_api_status(httpd_req_t *req)
 
 static esp_err_t handle_api_emitters(httpd_req_t *req)
 {
-    skyshield_telemetry_t *t = (skyshield_telemetry_t *)malloc(sizeof(*t));
+    ghostwatch_telemetry_t *t = (ghostwatch_telemetry_t *)malloc(sizeof(*t));
     if (!t) {
         httpd_resp_send_500(req);
         return ESP_FAIL;
     }
-    skyshield_get_telemetry(t);
+    ghostwatch_get_telemetry(t);
 
     httpd_resp_set_type(req, "application/json");
     httpd_resp_sendstr_chunk(req, "[");
@@ -538,12 +538,12 @@ static esp_err_t handle_api_emitters(httpd_req_t *req)
 
 static esp_err_t handle_export_kml(httpd_req_t *req)
 {
-    skyshield_telemetry_t *t = (skyshield_telemetry_t *)malloc(sizeof(*t));
+    ghostwatch_telemetry_t *t = (ghostwatch_telemetry_t *)malloc(sizeof(*t));
     if (!t) {
         httpd_resp_send_500(req);
         return ESP_FAIL;
     }
-    skyshield_get_telemetry(t);
+    ghostwatch_get_telemetry(t);
     esp_err_t res = geo_export_send_kml(req, &t->drones, &t->rf);
     free(t);
     return res;
@@ -551,12 +551,12 @@ static esp_err_t handle_export_kml(httpd_req_t *req)
 
 static esp_err_t handle_export_geojson(httpd_req_t *req)
 {
-    skyshield_telemetry_t *t = (skyshield_telemetry_t *)malloc(sizeof(*t));
+    ghostwatch_telemetry_t *t = (ghostwatch_telemetry_t *)malloc(sizeof(*t));
     if (!t) {
         httpd_resp_send_500(req);
         return ESP_FAIL;
     }
-    skyshield_get_telemetry(t);
+    ghostwatch_get_telemetry(t);
     esp_err_t res = geo_export_send_geojson(req, &t->drones, &t->rf);
     free(t);
     return res;
@@ -574,20 +574,20 @@ static esp_err_t handle_api_cmd(httpd_req_t *req)
     }
 
     if (strcmp(act, "sim") == 0) {
-        if (strcmp(val, "off") == 0)           skyshield_set_sim_mode(SIM_MODE_OFF);
-        else if (strcmp(val, "walk") == 0)     skyshield_set_sim_mode(SIM_MODE_NORMAL_WALK);
-        else if (strcmp(val, "teleport") == 0) skyshield_set_sim_mode(SIM_MODE_TELEPORT_SPOOF);
-        else if (strcmp(val, "snr") == 0)      skyshield_set_sim_mode(SIM_MODE_MEACONING_SNR);
-        else if (strcmp(val, "jam") == 0)      skyshield_set_sim_mode(SIM_MODE_JAMMING_24G);
-        else if (strcmp(val, "drone") == 0)    skyshield_set_sim_mode(SIM_MODE_DRONE_DEMO);
+        if (strcmp(val, "off") == 0)           ghostwatch_set_sim_mode(SIM_MODE_OFF);
+        else if (strcmp(val, "walk") == 0)     ghostwatch_set_sim_mode(SIM_MODE_NORMAL_WALK);
+        else if (strcmp(val, "teleport") == 0) ghostwatch_set_sim_mode(SIM_MODE_TELEPORT_SPOOF);
+        else if (strcmp(val, "snr") == 0)      ghostwatch_set_sim_mode(SIM_MODE_MEACONING_SNR);
+        else if (strcmp(val, "jam") == 0)      ghostwatch_set_sim_mode(SIM_MODE_JAMMING_24G);
+        else if (strcmp(val, "drone") == 0)    ghostwatch_set_sim_mode(SIM_MODE_DRONE_DEMO);
     } else if (strcmp(act, "led") == 0) {
-        skyshield_led_mode_t m = LED_MODE_NORMAL;
+        ghostwatch_led_mode_t m = LED_MODE_NORMAL;
         if (strcmp(val, "stealth") == 0) m = LED_MODE_STEALTH;
         else if (strcmp(val, "bright") == 0) m = LED_MODE_BRIGHT;
         board_config_get_mut()->led_mode = (uint8_t)m;
         led_status_set_mode(m);
     } else if (strcmp(act, "rebaseline") == 0) {
-        skyshield_reset_baseline();
+        ghostwatch_reset_baseline();
     } else if (strcmp(act, "csi_recal") == 0) {
         csi_radar_recalibrate();
     } else if (strcmp(act, "csi_thr") == 0) {
@@ -598,7 +598,7 @@ static esp_err_t handle_api_cmd(httpd_req_t *req)
         else if (strcmp(val, "clear") == 0) csi_radar_clear_breaches();
         else csi_radar_toggle_sentry();
     } else if (strcmp(act, "zone_save") == 0) {
-        skyshield_save_rf_zone(val);
+        ghostwatch_save_rf_zone(val);
     } else if (strcmp(act, "zone_del") == 0) {
         rf_zones_delete(val);
     } else if (strcmp(act, "fox_next") == 0) {

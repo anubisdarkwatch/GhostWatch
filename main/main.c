@@ -24,7 +24,7 @@
 #include "rf_zones.h"
 #include "sd_logger.h"
 #include "shadow_detector.h"
-#include "skyshield_app.h"
+#include "ghostwatch_app.h"
 #include "spoof_sim.h"
 #include "web_ui.h"
 
@@ -33,7 +33,7 @@ static const char *TAG = "ghostwatch";
 static SemaphoreHandle_t     s_app_mutex = NULL;
 static gnss_state_t          s_gnss;
 static fusion_ctx_t          s_fusion;
-static skyshield_telemetry_t s_latest;
+static ghostwatch_telemetry_t s_latest;
 static volatile bool         s_stream_on = false;
 
 static uint64_t now_ms_u64(void)
@@ -41,7 +41,7 @@ static uint64_t now_ms_u64(void)
     return (uint64_t)(esp_timer_get_time() / 1000LL);
 }
 
-void skyshield_get_telemetry(skyshield_telemetry_t *out)
+void ghostwatch_get_telemetry(ghostwatch_telemetry_t *out)
 {
     if (!out) return;
     if (s_app_mutex && xSemaphoreTake(s_app_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
@@ -52,7 +52,7 @@ void skyshield_get_telemetry(skyshield_telemetry_t *out)
     }
 }
 
-void skyshield_set_sim_mode(skyshield_sim_mode_t mode)
+void ghostwatch_set_sim_mode(ghostwatch_sim_mode_t mode)
 {
     if (s_app_mutex && xSemaphoreTake(s_app_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
         spoof_sim_set_mode(mode);
@@ -62,7 +62,7 @@ void skyshield_set_sim_mode(skyshield_sim_mode_t mode)
     }
 }
 
-void skyshield_reset_baseline(void)
+void ghostwatch_reset_baseline(void)
 {
     if (s_app_mutex && xSemaphoreTake(s_app_mutex, pdMS_TO_TICKS(100)) == pdTRUE) {
         fusion_init(&s_fusion);
@@ -70,17 +70,17 @@ void skyshield_reset_baseline(void)
     }
 }
 
-void skyshield_set_stream(bool enable)
+void ghostwatch_set_stream(bool enable)
 {
     s_stream_on = enable;
 }
 
-bool skyshield_get_stream(void)
+bool ghostwatch_get_stream(void)
 {
     return s_stream_on;
 }
 
-esp_err_t skyshield_save_rf_zone(const char *name)
+esp_err_t ghostwatch_save_rf_zone(const char *name)
 {
     rf_snapshot_t *rf = (rf_snapshot_t *)malloc(sizeof(*rf));
     if (!rf) return ESP_ERR_NO_MEM;
@@ -106,7 +106,7 @@ esp_err_t skyshield_save_rf_zone(const char *name)
 static void gps_uart_task(void *arg)
 {
     (void)arg;
-    const skyshield_config_t *cfg = board_config_get();
+    const ghostwatch_config_t *cfg = board_config_get();
     if (cfg->gps_rx_pin < 0) {
         ESP_LOGW(TAG, "GPS UART disabled (gps_rx=-1)");
         vTaskDelete(NULL);
@@ -173,7 +173,7 @@ static void sentinel_loop_task(void *arg)
     uint32_t half_ticks = 0;
     /* Keep multi-KB snapshots off the FreeRTOS task stack */
     static rf_snapshot_t rf_snap;
-    static skyshield_report_t report;
+    static ghostwatch_report_t report;
     static drone_snapshot_t drone_snap;
     static csi_radar_snapshot_t csi_snap;
     static shadow_snapshot_t shadow_snap;
@@ -191,7 +191,7 @@ static void sentinel_loop_task(void *arg)
             cam_foxhunt_tick_1hz(now);
             cam_foxhunt_get_snapshot(&cam_snap, now);
 
-            const skyshield_config_t *cfg = board_config_get();
+            const ghostwatch_config_t *cfg = board_config_get();
             fusion_thresholds_t thr = {
                 .anchor_move_m = cfg->anchor_move_m,
                 .max_speed_mps = cfg->max_speed_mps,
@@ -284,7 +284,7 @@ void app_main(void)
     geo_export_init();
 
     ESP_LOGI(TAG, "=====================================================");
-    ESP_LOGI(TAG, "  GhostWatch-C6 v3.0 | Tri-Band Tactical Sentinel    ");
+    ESP_LOGI(TAG, "  GhostWatch v3.0 | Tri-Band Tactical Sentinel    ");
     ESP_LOGI(TAG, "  GNSS Sentinel + CSI Sentry + RF Zones + Foxhunt    ");
     ESP_LOGI(TAG, "=====================================================");
 
@@ -294,7 +294,7 @@ void app_main(void)
     led_status_init();
     sd_logger_init();
 
-    const skyshield_config_t *cfg = board_config_get();
+    const ghostwatch_config_t *cfg = board_config_get();
     ESP_ERROR_CHECK(rf_scanner_init(cfg->ap_autostart));
     csi_radar_init();
     ble_scanner_init();

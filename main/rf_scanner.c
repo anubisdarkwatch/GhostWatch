@@ -392,7 +392,7 @@ static void rf_sweep_task(void *arg)
         drain_i154_queue(now);
 
         /* 3. Update ED baseline & jamming delta metrics */
-        const skyshield_config_t *cfg = board_config_get();
+        const ghostwatch_config_t *cfg = board_config_get();
         if (xSemaphoreTake(s_rf_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
             s_state.ed_sweeps++;
             float sum_delta = 0.0f;
@@ -472,7 +472,7 @@ static void rf_sweep_task(void *arg)
 
 static esp_err_t apply_wifi_mode(bool enable_ap)
 {
-    const skyshield_config_t *cfg = board_config_get();
+    const ghostwatch_config_t *cfg = board_config_get();
     s_softap_enabled = enable_ap;
 
     if (enable_ap) {
@@ -481,7 +481,7 @@ static esp_err_t apply_wifi_mode(bool enable_ap)
         memset(&ap_cfg, 0, sizeof(ap_cfg));
         strncpy((char *)ap_cfg.ap.ssid, cfg->ap_ssid, sizeof(ap_cfg.ap.ssid) - 1);
         ap_cfg.ap.ssid_len = strlen(cfg->ap_ssid);
-        ap_cfg.ap.channel = CONFIG_SKYSHIELD_AP_CHANNEL;
+        ap_cfg.ap.channel = CONFIG_GHOSTWATCH_AP_CHANNEL;
         ap_cfg.ap.max_connection = 4;
         if (strlen(cfg->ap_pass) >= 8) {
             strncpy((char *)ap_cfg.ap.password, cfg->ap_pass, sizeof(ap_cfg.ap.password) - 1);

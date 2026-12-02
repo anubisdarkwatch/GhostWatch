@@ -1,87 +1,87 @@
-menu "GhostWatch-C6 Hardware & Threat Configuration"
+menu "GhostWatch Hardware & Threat Configuration"
 
     menu "Pinout (Rabbit-Labs SpookyESP / RL Ghost Board)"
-        config SKYSHIELD_GPS_UART_NUM
+        config GHOSTWATCH_GPS_UART_NUM
             int "GPS UART port number (1 recommended; UART0 is console/Flipper)"
             range 0 1
             default 1
 
-        config SKYSHIELD_GPS_RX_PIN
+        config GHOSTWATCH_GPS_RX_PIN
             int "GPS UART RX GPIO (connects to GPS module TX - RL Ghost Board: GPIO 2)"
             range -1 23
             default 2
 
-        config SKYSHIELD_GPS_TX_PIN
+        config GHOSTWATCH_GPS_TX_PIN
             int "GPS UART TX GPIO (optional, -1 unused on RL Ghost Board)"
             range -1 23
             default -1
 
-        config SKYSHIELD_GPS_BAUD
+        config GHOSTWATCH_GPS_BAUD
             int "GPS UART Baud Rate (Rabbit-Labs GNSS default: 9600)"
             default 9600
 
-        config SKYSHIELD_LED_PIN
+        config GHOSTWATCH_LED_PIN
             int "Addressable RGB LED Data GPIO (RL Ghost Board WS2812B: GPIO 10)"
             range -1 23
             default 10
 
-        config SKYSHIELD_LED_COUNT
+        config GHOSTWATCH_LED_COUNT
             int "Number of onboard RGB LEDs (RL Ghost Board: 3)"
             range 1 16
             default 3
 
-        config SKYSHIELD_SD_CS_PIN
+        config GHOSTWATCH_SD_CS_PIN
             int "MicroSD SPI CS GPIO (RL Ghost Board: GPIO 23, -1 to disable)"
             range -1 23
             default 23
 
-        config SKYSHIELD_SD_CLK_PIN
+        config GHOSTWATCH_SD_CLK_PIN
             int "MicroSD SPI SCK GPIO (RL Ghost Board: GPIO 19)"
             range -1 23
             default 19
 
-        config SKYSHIELD_SD_MOSI_PIN
+        config GHOSTWATCH_SD_MOSI_PIN
             int "MicroSD SPI MOSI GPIO (RL Ghost Board: GPIO 18)"
             range -1 23
             default 18
 
-        config SKYSHIELD_SD_MISO_PIN
+        config GHOSTWATCH_SD_MISO_PIN
             int "MicroSD SPI MISO GPIO (RL Ghost Board: GPIO 20)"
             range -1 23
             default 20
     endmenu
 
     menu "Tactical Web UI SoftAP"
-        config SKYSHIELD_AP_SSID
+        config GHOSTWATCH_AP_SSID
             string "SoftAP SSID"
             default "GhostWatch"
 
-        config SKYSHIELD_AP_PASS
+        config GHOSTWATCH_AP_PASS
             string "SoftAP Password (min 8 chars, empty for open)"
             default "ghostwatch"
 
-        config SKYSHIELD_AP_CHANNEL
+        config GHOSTWATCH_AP_CHANNEL
             int "SoftAP Wi-Fi Channel"
             range 1 13
             default 6
 
-        config SKYSHIELD_AP_AUTOSTART
+        config GHOSTWATCH_AP_AUTOSTART
             bool "Start SoftAP Web UI automatically on boot"
             default y
     endmenu
 
     menu "Detection Thresholds"
-        config SKYSHIELD_ANCHOR_MOVE_M
+        config GHOSTWATCH_ANCHOR_MOVE_M
             int "GPS displacement (meters) before requiring RF anchor turnover"
             range 50 2000
             default 180
 
-        config SKYSHIELD_MAX_SPEED_MPS
+        config GHOSTWATCH_MAX_SPEED_MPS
             int "Max plausible speed (m/s) before kinematic alert"
             range 20 300
             default 65
 
-        config SKYSHIELD_JAM_DELTA_DB
+        config GHOSTWATCH_JAM_DELTA_DB
             int "2.4 GHz ED noise-floor surge above baseline (dB) for jamming alert"
             range 5 40
             default 14

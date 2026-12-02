@@ -1,8 +1,8 @@
-# GhostWatch-C6 — Tri-Band RF & GNSS Anti-Spoofing Sentinel
+# GhostWatch — Tri-Band RF & GNSS Anti-Spoofing Sentinel
 
 Custom **ESP-IDF (ESP32-C6)** + **Flipper Zero** defensive counter-surveillance suite built specifically for the **Rabbit-Labs SpookyESP (RL Ghost Board)** + **Rabbit-Labs Quectel LC86L GPS/GNSS Module**.
 
-Unlike standard wardriving firmwares that blindly trust GPS to tag Wi-Fi networks, **GhostWatch-C6 inverts the model**: it fuses the ESP32-C6's **Wi-Fi 6 (+ CSI)**, **BLE 5**, and **IEEE 802.15.4 (16-ch 2.4 GHz ED)** with the Flipper Zero's **CC1101 Sub-GHz radio** to **audit whether your GNSS receiver is being spoofed, replayed, or jammed**, detect covert streaming cameras & following trackers, guard rooms with a Wi-Fi CSI tripwire, and verify indoor location via saved RF Fingerprint Zones.
+Unlike standard wardriving firmwares that blindly trust GPS to tag Wi-Fi networks, **GhostWatch inverts the model**: it fuses the ESP32-C6's **Wi-Fi 6 (+ CSI)**, **BLE 5**, and **IEEE 802.15.4 (16-ch 2.4 GHz ED)** with the Flipper Zero's **CC1101 Sub-GHz radio** to **audit whether your GNSS receiver is being spoofed, replayed, or jammed**, detect covert streaming cameras & following trackers, guard rooms with a Wi-Fi CSI tripwire, and verify indoor location via saved RF Fingerprint Zones.
 
 ---
 
@@ -10,7 +10,7 @@ Unlike standard wardriving firmwares that blindly trust GPS to tag Wi-Fi network
 
 1. **RF-Anchor Corroboration (`ALERT_RF_ANCHOR_SPOOF` / `ALERT_GPS_FROZEN_REPLAY`)**
    - Passively collects ambient **Wi-Fi BSSIDs (including Wi-Fi 6 HE)** and **IEEE 802.15.4 PAN IDs** into a rolling landmark table.
-   - If your GPS claims you moved >180 m while your ambient RF landmarks still have ≥55% Jaccard overlap, SkyShield flags a high-confidence **RF-Anchor Spoof**.
+   - If your GPS claims you moved >180 m while your ambient RF landmarks still have ≥55% Jaccard overlap, GhostWatch flags a high-confidence **RF-Anchor Spoof**.
    - Conversely, if your ambient RF world completely turns over (<15% overlap) while GPS stays frozen within 15 m, it flags a **GPS Replay / Freeze**.
 2. **Kinematic Impossibility (`ALERT_KINEMATIC_JUMP`)**
    - Flags physically impossible Haversine step velocities (>65 m/s) or sudden altitude teleportation (>45 m/s).
@@ -22,6 +22,20 @@ Unlike standard wardriving firmwares that blindly trust GPS to tag Wi-Fi network
    - Detects sudden L1 C/N0 drops (>9 dB-Hz) and single-constellation GPS-only takeovers where GLONASS/BeiDou suddenly vanish.
 6. **2.4 GHz Broadband Jamming (`ALERT_RF_24G_JAMMING`)**
    - Sweeps all **16 IEEE 802.15.4 channels (Ch 11–26, 2405–2480 MHz)** using native hardware Energy Detection (`esp_ieee802154_energy_detect`) against a slow adaptive noise baseline.
+
+---
+
+## Flipper Zero Companion App (`flipper_app/ghostwatch`)
+
+Automatically enables **5V on GPIO** on launch (restoring your prior state on exit) and provides a 7-page HUD over UART (`USART 13/14` or `LPUART 15/16` @ `115200`):
+
+1. **`1/7 SENTINEL`** — Live threat score bar, GNSS SV/SNR, RF anchor overlap, and active RF Fingerprint Zone match.
+2. **`2/7 2.4G SPEC`** — Live 16-channel 2.4 GHz spectrum analyzer (Ch 11–26) with adaptive baseline ticks.
+3. **`3/7 SKYPLOT`** — Live mini polar GNSS radar + one-click **`OK`** to save your current room as an **RF Fingerprint Zone** (GPS-free indoor verification & cold-boot spoof trap).
+4. **`4/7 TRI-BAND`** — Passively sweeps Flipper Zero's internal **CC1101 Sub-GHz radio** (315 / 433.92 / 868.35 / 915 MHz) alongside **L1 GNSS (1575 MHz)** and **2.4 GHz ED** on one screen.
+5. **`5/7 CSI SENTRY`** — Armable **Wi-Fi 6 CSI Perimeter Tripwire** (5 s exit delay, live motion sparkline, Flipper vibration/LED breach alerts, and MicroSD breach logging).
+6. **`6/7 FOXHUNT`** — **Hidden Streaming Camera Detector** (Wi-Fi data cadence + camera OUIs + hidden SSIDs) and **2 Hz Audio Piezo Geiger Counter** foxhunt for cameras & BLE trackers.
+7. **`7/7 CONTROL`** — Toggle SoftAP stealth mode, cycle LEDs, run indoor spoof/jam/drone simulators, save RF zones, arm CSI Sentry, or switch UART ports.
 
 ---
 
@@ -39,7 +53,7 @@ Unlike standard wardriving firmwares that blindly trust GPS to tag Wi-Fi network
 
 ```powershell
 # Load your ESP-IDF environment first, then:
-cd skyshield-c6
+cd GhostWatch
 idf.py set-target esp32c6
 idf.py build
 idf.py -p COMx flash monitor
@@ -51,7 +65,7 @@ idf.py -p COMx flash monitor
 
 ## Wiring & Runtime Pin Remapping (No Recompile Needed!)
 
-Default pins are configurable in `idf.py menuconfig` (`SkyShield-C6 Hardware & Threat Configuration`) **and** can be changed live over Serial CLI (saved in NVS):
+Default pins are configurable in `idf.py menuconfig` (`GhostWatch Hardware & Threat Configuration`) **and** can be changed live over Serial CLI (saved in NVS):
 
 | Signal | RL Ghost Board GPIO | CLI Key | Notes |
 | :--- | :---: | :--- | :--- |

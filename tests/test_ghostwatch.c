@@ -43,7 +43,7 @@ int main(void)
     gnss_state_t gnss;
     fusion_ctx_t ctx;
     rf_snapshot_t rf;
-    skyshield_report_t rep;
+    ghostwatch_report_t rep;
 
     /* 1. Haversine sanity check (~111.2 km per degree of latitude) */
     double d_lat = fusion_haversine_m(30.0, -97.0, 31.0, -97.0);
@@ -72,7 +72,7 @@ int main(void)
     spoof_sim_set_mode(SIM_MODE_TELEPORT_SPOOF);
     make_static_rf(&rf, 0);
     uint32_t seen_flags = 0;
-    skyshield_threat_level_t max_lvl = THREAT_NOMINAL;
+    ghostwatch_threat_level_t max_lvl = THREAT_NOMINAL;
     for (int t = 1; t <= 10; t++) {
         uint64_t now = (uint64_t)t * 1000ULL;
         spoof_sim_step_1hz(&gnss, now);
@@ -130,6 +130,6 @@ int main(void)
     printf("[PASS] 2.4 GHz + L1 jamming caught: %s (flags=0x%02X)\n",
            fusion_level_name(max_lvl), seen_flags);
 
-    printf("ALL SKYSHIELD FUSION UNIT TESTS PASSED!\n");
+    printf("ALL GHOSTWATCH FUSION UNIT TESTS PASSED!\n");
     return 0;
 }

@@ -13,7 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define SKYSHIELD_BAUD     115200
+#define GHOSTWATCH_BAUD     115200
 #define RX_BUF_SIZE        1024
 #define CSI_SPARK_LEN      116
 #define ED_CH_COUNT        16
@@ -30,7 +30,7 @@ typedef enum {
     PAGE_FOXHUNT  = 5,
     PAGE_CONTROL  = 6,
     PAGE_COUNT    = 7,
-} SkyShieldPage;
+} GhostWatchPage;
 
 typedef struct {
     char     constell;
@@ -106,7 +106,7 @@ typedef struct {
     /* CSI Sparkline */
     uint8_t  csi_hist[CSI_SPARK_LEN];
     uint8_t  csi_hist_len;
-} SkyShieldState;
+} GhostWatchState;
 
 typedef struct {
     FuriMutex* mutex;
@@ -124,15 +124,15 @@ typedef struct {
 
     volatile bool running;
     volatile uint32_t rx_bytes_total;
-    SkyShieldPage page;
+    GhostWatchPage page;
     uint8_t ctrl_cursor;
     uint8_t prev_level;
     uint16_t prev_breach_cnt;
     bool geiger_audio;
     uint32_t last_geiger_tick;
     uint32_t last_subghz_tick;
-    SkyShieldState st;
-} SkyShieldApp;
+    GhostWatchState st;
+} GhostWatchApp;
 
 static const uint32_t k_subghz_freqs[SUBGHZ_BANDS] = {
     315000000U, 433920000U, 868350000U, 915000000U
@@ -163,20 +163,20 @@ static const char* serial_id_name(FuriHalSerialId id) {
     return (id == FuriHalSerialIdUsart) ? "USART 13/14" : "LPUART 15/16";
 }
 
-static void uart_send_cmd(SkyShieldApp* app, const char* cmd) {
+static void uart_send_cmd(GhostWatchApp* app, const char* cmd) {
     if(!app->serial || !cmd) return;
     furi_hal_serial_tx(app->serial, (const uint8_t*)cmd, strlen(cmd));
 }
 
 static void serial_rx_cb(FuriHalSerialHandle* handle, FuriHalSerialRxEvent event, void* ctx) {
-    SkyShieldApp* app = ctx;
+    GhostWatchApp* app = ctx;
     if(event & FuriHalSerialRxEventData) {
         uint8_t byte = furi_hal_serial_async_rx(handle);
         furi_stream_buffer_send(app->rx_stream, &byte, 1, 0);
     }
 }
 
-static void serial_close(SkyShieldApp* app) {
+static void serial_close(GhostWatchApp* app) {
     if(app->serial) {
         furi_hal_serial_async_rx_stop(app->serial);
         furi_hal_serial_deinit(app->serial);
@@ -185,12 +185,12 @@ static void serial_close(SkyShieldApp* app) {
     }
 }
 
-static bool serial_open(SkyShieldApp* app, FuriHalSerialId id) {
+static bool serial_open(GhostWatchApp* app, FuriHalSerialId id) {
     serial_close(app);
     app->serial_id = id;
     app->serial = furi_hal_serial_control_acquire(id);
     if(!app->serial) return false;
-    furi_hal_serial_init(app->serial, SKYSHIELD_BAUD);
+    furi_hal_serial_init(app->serial, GHOSTWATCH_BAUD);
     furi_hal_serial_async_rx_start(app->serial, serial_rx_cb, app, false);
     return true;
 }
@@ -208,7 +208,7 @@ static int split_csv(char* str, char* fields[], int max_f) {
     return nf;
 }
 
-static void parse_line(SkyShieldApp* app, char* line) {
+static void parse_line(GhostWatchApp* app, char* line) {
     furi_mutex_acquire(app->mutex, FuriWaitForever);
     strncpy(app->st.last_raw, line, sizeof(app->st.last_raw) - 1);
     app->st.last_raw[sizeof(app->st.last_raw) - 1] = '\0';
@@ -223,7 +223,7 @@ static void parse_line(SkyShieldApp* app, char* line) {
         if(nf < 18) return;
 
         furi_mutex_acquire(app->mutex, FuriWaitForever);
-        SkyShieldState* s = &app->st;
+        GhostWatchState* s = &app->st;
         s->connected = true;
         s->last_rx_tick = furi_get_tick();
         s->level = (uint8_t)atoi(fields[0]);
@@ -327,7 +327,7 @@ static void parse_line(SkyShieldApp* app, char* line) {
         int nf = split_csv(tag + 4, f, 16);
         if(nf >= 13) {
             furi_mutex_acquire(app->mutex, FuriWaitForever);
-            SkyShieldState* s = &app->st;
+            GhostWatchState* s = &app->st;
             strncpy(s->zone_name, f[0], sizeof(s->zone_name) - 1);
             s->zone_name[sizeof(s->zone_name) - 1] = '\0';
             s->zone_pct = (uint8_t)atoi(f[1]);
@@ -380,7 +380,7 @@ static void parse_line(SkyShieldApp* app, char* line) {
 }
 
 static int32_t rx_worker(void* ctx) {
-    SkyShieldApp* app = ctx;
+    GhostWatchApp* app = ctx;
     char line[280];
     size_t pos = 0;
     uint8_t b = 0;
@@ -403,7 +403,7 @@ static int32_t rx_worker(void* ctx) {
 }
 
 /* Passive RX-only Sub-GHz CC1101 sweep across 315 / 433.92 / 868.35 / 915 MHz */
-static void subghz_sweep_once(SkyShieldApp* app) {
+static void subghz_sweep_once(GhostWatchApp* app) {
     if(!app->subghz_dev || !app->st.subghz_enabled) return;
 
     int8_t vals[SUBGHZ_BANDS];
@@ -421,7 +421,7 @@ static void subghz_sweep_once(SkyShieldApp* app) {
     subghz_devices_idle(app->subghz_dev);
 
     furi_mutex_acquire(app->mutex, FuriWaitForever);
-    SkyShieldState* s = &app->st;
+    GhostWatchState* s = &app->st;
     s->subghz_sweeps++;
     int8_t pk = -120;
     uint8_t pk_i = 0;
@@ -452,7 +452,7 @@ static void subghz_sweep_once(SkyShieldApp* app) {
 }
 
 /* Short Geiger-counter click whose interval accelerates as Foxhunt RSSI rises */
-static void maybe_geiger_click(SkyShieldApp* app) {
+static void maybe_geiger_click(GhostWatchApp* app) {
     if(!app->geiger_audio || app->page != PAGE_FOXHUNT) return;
 
     furi_mutex_acquire(app->mutex, FuriWaitForever);
@@ -499,11 +499,11 @@ static void draw_bar(Canvas* canvas, int x, int y, int w, int h, int pct) {
 }
 
 static void draw_cb(Canvas* canvas, void* ctx) {
-    SkyShieldApp* app = ctx;
+    GhostWatchApp* app = ctx;
     furi_mutex_acquire(app->mutex, FuriWaitForever);
 
-    const SkyShieldState* s = &app->st;
-    SkyShieldPage page = app->page;
+    const GhostWatchState* s = &app->st;
+    GhostWatchPage page = app->page;
     uint8_t cursor = app->ctrl_cursor;
     FuriHalSerialId sid = app->serial_id;
     bool has_serial = (app->serial != NULL);
@@ -752,20 +752,20 @@ static void draw_cb(Canvas* canvas, void* ctx) {
 }
 
 static void input_cb(InputEvent* ev, void* ctx) {
-    SkyShieldApp* app = ctx;
+    GhostWatchApp* app = ctx;
     furi_message_queue_put(app->event_queue, ev, 0);
 }
 
-static void toggle_uart_port(SkyShieldApp* app) {
+static void toggle_uart_port(GhostWatchApp* app) {
     FuriHalSerialId next = (app->serial_id == FuriHalSerialIdUsart)
                          ? FuriHalSerialIdLpuart
                          : FuriHalSerialIdUsart;
     serial_open(app, next);
 }
 
-static void handle_ok_action(SkyShieldApp* app) {
+static void handle_ok_action(GhostWatchApp* app) {
     furi_mutex_acquire(app->mutex, FuriWaitForever);
-    SkyShieldPage page = app->page;
+    GhostWatchPage page = app->page;
     uint8_t cur = app->ctrl_cursor;
     uint8_t ap = app->st.ap_on;
     bool online = app->st.connected && ((furi_get_tick() - app->st.last_rx_tick) < 4500);
@@ -825,10 +825,10 @@ static void handle_ok_action(SkyShieldApp* app) {
     }
 }
 
-int32_t skyshield_companion_app(void* p) {
+int32_t ghostwatch_app(void* p) {
     UNUSED(p);
-    SkyShieldApp* app = malloc(sizeof(SkyShieldApp));
-    memset(app, 0, sizeof(SkyShieldApp));
+    GhostWatchApp* app = malloc(sizeof(GhostWatchApp));
+    memset(app, 0, sizeof(GhostWatchApp));
 
     app->mutex = furi_mutex_alloc(FuriMutexTypeNormal);
     app->event_queue = furi_message_queue_alloc(8, sizeof(InputEvent));
@@ -865,7 +865,7 @@ int32_t skyshield_companion_app(void* p) {
 
     serial_open(app, FuriHalSerialIdUsart);
 
-    app->rx_thread = furi_thread_alloc_ex("SkyShieldRx", 2048, rx_worker, app);
+    app->rx_thread = furi_thread_alloc_ex("GhostWatchRx", 2048, rx_worker, app);
     furi_thread_start(app->rx_thread);
 
     InputEvent ev;

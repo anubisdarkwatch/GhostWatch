@@ -6,8 +6,8 @@ managed_components/
 
 # Flipper app local venv & build output
 flipper_app/.venv/
-flipper_app/skyshield_companion/dist/
-flipper_app/skyshield_companion/.vscode/
+flipper_app/ghostwatch/dist/
+flipper_app/ghostwatch/.vscode/
 
 # OS / Editor
 .DS_Store

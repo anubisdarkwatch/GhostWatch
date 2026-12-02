@@ -25,7 +25,7 @@ typedef struct {
     float    rf_jaccard;
     float    ed_delta_db;
     char     summary[96];
-} skyshield_log_entry_t;
+} ghostwatch_log_entry_t;
 
 /** Mount MicroSD card over SPI (gracefully falls back to RAM ring buffer if absent). */
 esp_err_t sd_logger_init(void);
@@ -40,13 +40,13 @@ const char *sd_logger_session_path(void);
 void sd_logger_record(uint64_t now_ms,
                       const gnss_state_t *gnss,
                       const rf_snapshot_t *rf,
-                      const skyshield_report_t *rep);
+                      const ghostwatch_report_t *rep);
 
-/** Log one CSI Perimeter Tripwire breach event to /sdcard/SKYSHIELD/sentry_breaches.csv. */
+/** Log one CSI Perimeter Tripwire breach event to /sdcard/GHOSTWATCH/sentry_breaches.csv. */
 void sd_logger_record_csi_breach(uint32_t uptime_s, uint8_t motion_score, uint8_t thresh);
 
 /** Copy recent alert entries from RAM ring buffer (newest last). Returns count copied. */
-size_t sd_logger_get_recent_alerts(skyshield_log_entry_t *out, size_t max_entries);
+size_t sd_logger_get_recent_alerts(ghostwatch_log_entry_t *out, size_t max_entries);
 
 #ifdef __cplusplus
 }

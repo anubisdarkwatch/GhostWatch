@@ -5,21 +5,21 @@
 #include <stdio.h>
 #include <string.h>
 
-static skyshield_sim_mode_t s_mode = SIM_MODE_OFF;
+static ghostwatch_sim_mode_t s_mode = SIM_MODE_OFF;
 static uint32_t s_tick = 0;
 
-void spoof_sim_set_mode(skyshield_sim_mode_t mode)
+void spoof_sim_set_mode(ghostwatch_sim_mode_t mode)
 {
     s_mode = mode;
     s_tick = 0;
 }
 
-skyshield_sim_mode_t spoof_sim_get_mode(void)
+ghostwatch_sim_mode_t spoof_sim_get_mode(void)
 {
     return s_mode;
 }
 
-const char *spoof_sim_mode_name(skyshield_sim_mode_t mode)
+const char *spoof_sim_mode_name(ghostwatch_sim_mode_t mode)
 {
     switch (mode) {
         case SIM_MODE_OFF:            return "off";

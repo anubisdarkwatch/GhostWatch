@@ -12,7 +12,7 @@ typedef enum {
     LED_MODE_STEALTH = 0,
     LED_MODE_NORMAL  = 1,
     LED_MODE_BRIGHT  = 2,
-} skyshield_led_mode_t;
+} ghostwatch_led_mode_t;
 
 typedef struct {
     int8_t  gps_uart_num;
@@ -36,16 +36,16 @@ typedef struct {
     uint16_t anchor_move_m;
     uint16_t max_speed_mps;
     uint8_t  jam_delta_db;
-} skyshield_config_t;
+} ghostwatch_config_t;
 
 /** Load configuration from NVS, falling back to Kconfig defaults. */
 esp_err_t board_config_init(void);
 
 /** Get immutable pointer to active configuration. */
-const skyshield_config_t *board_config_get(void);
+const ghostwatch_config_t *board_config_get(void);
 
 /** Mutable accessor for CLI / Web UI updates (call board_config_save to persist). */
-skyshield_config_t *board_config_get_mut(void);
+ghostwatch_config_t *board_config_get_mut(void);
 
 /** Persist current configuration to NVS. */
 esp_err_t board_config_save(void);

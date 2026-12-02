@@ -27,5 +27,5 @@ GhostWatch automatically enables 5V on GPIO on launch and turns it off on exit.
 ## Hardware Requirements
 
 - **Flipper Zero** (Tri-Band Sub-GHz page works standalone even without a GPIO board connected).
-- **ESP32-C6 GPIO Board** (such as the Rabbit-Labs Ghost Board) flashed with GhostWatch-C6 firmware over UART0 (GPIO 16/17 to Flipper Pins 13/14 at 115200 baud).
+- **ESP32-C6 GPIO Board** (such as the Rabbit-Labs Ghost Board) flashed with GhostWatch firmware over UART0 (GPIO 16/17 to Flipper Pins 13/14 at 115200 baud).
 - **Optional GNSS Module** (such as Rabbit-Labs Quectel LC86L) and FAT32 MicroSD card for live satellite skyplots and forensic logging.

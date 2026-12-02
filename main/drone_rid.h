@@ -31,7 +31,7 @@ typedef struct {
     double   op_lat_deg;
     double   op_lon_deg;
 
-    /* Computed relative to SkyShield's GNSS position */
+    /* Computed relative to GhostWatch's GNSS position */
     float    dist_m;
     float    bearing_deg;
 

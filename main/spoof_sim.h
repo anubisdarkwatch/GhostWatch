@@ -14,11 +14,11 @@ typedef enum {
     SIM_MODE_MEACONING_SNR  = 3, /* Classic HackRF/SDR spoofer: flat high SNR + GPS-only takeover */
     SIM_MODE_JAMMING_24G    = 4, /* GNSS C/N0 collapse + 2.4 GHz broadband ED noise surge */
     SIM_MODE_DRONE_DEMO     = 5, /* Clean GPS walk + orbiting ASTM F3411 Drone Remote ID */
-} skyshield_sim_mode_t;
+} ghostwatch_sim_mode_t;
 
-void spoof_sim_set_mode(skyshield_sim_mode_t mode);
-skyshield_sim_mode_t spoof_sim_get_mode(void);
-const char *spoof_sim_mode_name(skyshield_sim_mode_t mode);
+void spoof_sim_set_mode(ghostwatch_sim_mode_t mode);
+ghostwatch_sim_mode_t spoof_sim_get_mode(void);
+const char *spoof_sim_mode_name(ghostwatch_sim_mode_t mode);
 
 /**
  * Generate one 1 Hz epoch of checksummed NMEA sentences for the active sim mode

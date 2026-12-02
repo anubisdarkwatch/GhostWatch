@@ -41,24 +41,24 @@ static void handle_flipper_cmd(char *line)
 
     if (strncasecmp(line, "CMD:SIM:", 8) == 0) {
         const char *v = line + 8;
-        if (strcasecmp(v, "off") == 0)           skyshield_set_sim_mode(SIM_MODE_OFF);
-        else if (strcasecmp(v, "walk") == 0)     skyshield_set_sim_mode(SIM_MODE_NORMAL_WALK);
-        else if (strcasecmp(v, "teleport") == 0) skyshield_set_sim_mode(SIM_MODE_TELEPORT_SPOOF);
-        else if (strcasecmp(v, "snr") == 0)      skyshield_set_sim_mode(SIM_MODE_MEACONING_SNR);
-        else if (strcasecmp(v, "jam") == 0)      skyshield_set_sim_mode(SIM_MODE_JAMMING_24G);
-        else if (strcasecmp(v, "drone") == 0)    skyshield_set_sim_mode(SIM_MODE_DRONE_DEMO);
+        if (strcasecmp(v, "off") == 0)           ghostwatch_set_sim_mode(SIM_MODE_OFF);
+        else if (strcasecmp(v, "walk") == 0)     ghostwatch_set_sim_mode(SIM_MODE_NORMAL_WALK);
+        else if (strcasecmp(v, "teleport") == 0) ghostwatch_set_sim_mode(SIM_MODE_TELEPORT_SPOOF);
+        else if (strcasecmp(v, "snr") == 0)      ghostwatch_set_sim_mode(SIM_MODE_MEACONING_SNR);
+        else if (strcasecmp(v, "jam") == 0)      ghostwatch_set_sim_mode(SIM_MODE_JAMMING_24G);
+        else if (strcasecmp(v, "drone") == 0)    ghostwatch_set_sim_mode(SIM_MODE_DRONE_DEMO);
     } else if (strncasecmp(line, "CMD:AP:", 7) == 0) {
         const char *v = line + 7;
         rf_scanner_set_softap(strcasecmp(v, "on") == 0);
     } else if (strncasecmp(line, "CMD:LED:", 8) == 0) {
         const char *v = line + 8;
-        skyshield_led_mode_t m = LED_MODE_NORMAL;
+        ghostwatch_led_mode_t m = LED_MODE_NORMAL;
         if (strcasecmp(v, "stealth") == 0) m = LED_MODE_STEALTH;
         else if (strcasecmp(v, "bright") == 0) m = LED_MODE_BRIGHT;
         board_config_get_mut()->led_mode = (uint8_t)m;
         led_status_set_mode(m);
     } else if (strcasecmp(line, "CMD:REBASE") == 0) {
-        skyshield_reset_baseline();
+        ghostwatch_reset_baseline();
     } else if (strcasecmp(line, "CMD:CSI_RECAL") == 0) {
         csi_radar_recalibrate();
     } else if (strcasecmp(line, "CMD:SENTRY:TOGGLE") == 0) {
@@ -70,9 +70,9 @@ static void handle_flipper_cmd(char *line)
     } else if (strcasecmp(line, "CMD:SENTRY:CLEAR") == 0) {
         csi_radar_clear_breaches();
     } else if (strcasecmp(line, "CMD:ZONE:SAVE") == 0) {
-        skyshield_save_rf_zone(NULL);
+        ghostwatch_save_rf_zone(NULL);
     } else if (strncasecmp(line, "CMD:ZONE:SAVE:", 14) == 0) {
-        skyshield_save_rf_zone(line + 14);
+        ghostwatch_save_rf_zone(line + 14);
     } else if (strcasecmp(line, "CMD:FOX:NEXT") == 0) {
         cam_foxhunt_cycle_target();
     } else if (strcasecmp(line, "CMD:FOX:OFF") == 0) {
@@ -136,7 +136,7 @@ esp_err_t flipper_bridge_init(void)
     return ESP_OK;
 }
 
-void flipper_bridge_publish(const skyshield_telemetry_t *t)
+void flipper_bridge_publish(const ghostwatch_telemetry_t *t)
 {
     if (!s_ready || !t) return;
 
@@ -144,7 +144,7 @@ void flipper_bridge_publish(const skyshield_telemetry_t *t)
     int drone_dist = (t->drones.count > 0 && t->drones.tracks[0].dist_m >= 0)
                    ? (int)t->drones.tracks[0].dist_m : -1;
 
-    const skyshield_config_t *cfg = board_config_get();
+    const ghostwatch_config_t *cfg = board_config_get();
     const char *led_s = (cfg->led_mode == LED_MODE_STEALTH) ? "stealth"
                       : (cfg->led_mode == LED_MODE_BRIGHT)  ? "bright" : "normal";
 

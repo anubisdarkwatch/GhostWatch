@@ -53,7 +53,7 @@ void fusion_evaluate(fusion_ctx_t *ctx,
                      const rf_snapshot_t *rf,
                      const fusion_thresholds_t *thr,
                      uint64_t now_ms,
-                     skyshield_report_t *out)
+                     ghostwatch_report_t *out)
 {
     memset(out, 0, sizeof(*out));
     if (!ctx || !gnss || !rf || !thr) return;
@@ -62,7 +62,7 @@ void fusion_evaluate(fusion_ctx_t *ctx,
     uint8_t cur_cnt = extract_anchor_ids(rf, cur_ids);
 
     /* --------------------------------------------------------------------
-     * 1. RF-ANCHOR CORROBORATION (The core SkyShield differentiator!)
+     * 1. RF-ANCHOR CORROBORATION (The core GhostWatch differentiator!)
      *    Compare GPS movement against physical Wi-Fi + 802.15.4 landmark churn.
      * -------------------------------------------------------------------- */
     if (gnss->has_fix && cur_cnt >= 3) {
@@ -302,7 +302,7 @@ void fusion_evaluate(fusion_ctx_t *ctx,
     }
 }
 
-const char *fusion_level_name(skyshield_threat_level_t lvl)
+const char *fusion_level_name(ghostwatch_threat_level_t lvl)
 {
     switch (lvl) {
         case THREAT_NOMINAL:  return "NOMINAL";

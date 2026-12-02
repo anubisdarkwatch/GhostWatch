@@ -2,7 +2,7 @@ App(
     appid="ghostwatch",
     name="GhostWatch",
     apptype=FlipperAppType.EXTERNAL,
-    entry_point="skyshield_companion_app",
+    entry_point="ghostwatch_app",
     stack_size=4 * 1024,
     fap_category="GPIO",
     fap_icon="ghostwatch_10px.png",

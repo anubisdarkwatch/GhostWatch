@@ -14,7 +14,7 @@ static const char *TAG = "led_stat";
 static rmt_channel_handle_t s_rmt_chan = NULL;
 static rmt_encoder_handle_t s_bytes_enc = NULL;
 static uint8_t s_led_count = 3;
-static skyshield_led_mode_t s_mode = LED_MODE_NORMAL;
+static ghostwatch_led_mode_t s_mode = LED_MODE_NORMAL;
 static uint8_t s_grb_buf[MAX_LEDS * 3];
 
 static void set_pixel(uint8_t idx, uint8_t r, uint8_t g, uint8_t b, uint8_t scale)
@@ -39,8 +39,8 @@ static void flush_leds(void)
 
 esp_err_t led_status_init(void)
 {
-    const skyshield_config_t *cfg = board_config_get();
-    s_mode = (skyshield_led_mode_t)cfg->led_mode;
+    const ghostwatch_config_t *cfg = board_config_get();
+    s_mode = (ghostwatch_led_mode_t)cfg->led_mode;
     s_led_count = (cfg->led_count >= 1 && cfg->led_count <= MAX_LEDS) ? cfg->led_count : 3;
 
     if (cfg->led_pin < 0) {
@@ -90,7 +90,7 @@ esp_err_t led_status_init(void)
     return ESP_OK;
 }
 
-void led_status_set_mode(skyshield_led_mode_t mode)
+void led_status_set_mode(ghostwatch_led_mode_t mode)
 {
     s_mode = mode;
     if (mode == LED_MODE_STEALTH) {
@@ -138,7 +138,7 @@ esp_err_t led_status_test_pin(int8_t gpio_pin)
     return ESP_OK;
 }
 
-void led_status_update(const skyshield_report_t *rep,
+void led_status_update(const ghostwatch_report_t *rep,
                        const gnss_state_t *gnss,
                        const rf_snapshot_t *rf,
                        uint32_t anim_tick)
