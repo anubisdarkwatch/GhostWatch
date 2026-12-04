@@ -1,0 +1,45 @@
+{
+  "package_name": "ghostwatch",
+  "version": "3.0",
+  "app_name": "GhostWatch",
+  "bin_name": "ghostwatch",
+  "description": "Defensive RF & GNSS anti-spoofing sentinel, 2.4 GHz spectrum, CSI tripwire, and audio Geiger Foxhunt.",
+  "store": {
+    "summary": "Hybrid RF & GNSS anti-spoofing sentinel, 2.4G spectrum, CSI sentry & Foxhunt",
+    "description": "GhostWatch turns your M5Stack Cardputer Zero into a defensive RF & GNSS situational-awareness sentinel.\n\nHybrid Hardware Architecture:\n- Standalone Mode (stock Cardputer Zero): scans live 2.4 GHz Wi-Fi and Bluetooth emitters, scores hidden streaming cameras by OUI/hidden-SSID heuristics, tracks persistent AirTag/Tile/SmartTag shadows, builds a 16-bin 2.4 GHz spectrum, runs an AP-RSSI perimeter tripwire, persists up to 8 RF Fingerprint Zones, drives the 1W speaker as an audio Geiger RSSI Foxhunt, reads optional USB/Grove NMEA GPS modules, and includes 5 indoor spoof/jam/drone simulators.\n- Ghost Board Mode (plug in an ESP32-C6 Ghost Board over USB-C or Grove UART): automatically upgrades to live hardware Wi-Fi 6 CSI perimeter motion radar, 16-channel IEEE 802.15.4 2.4 GHz energy spectrum, multi-constellation LC86L GNSS skyplot, and ASTM F3411 BLE 5 Drone Remote ID.\n\n100% passive and defensive — no offensive transmission or disruption features.",
+    "categories": [
+      "Security",
+      "Radio & Comms"
+    ],
+    "screenshots": [
+      "screenshots/1_sentinel.png",
+      "screenshots/2_spectrum.png",
+      "screenshots/3_skyplot.png",
+      "screenshots/4_csi_sentry.png",
+      "screenshots/5_foxhunt.png"
+    ],
+    "icon": "packaging/icon.png",
+    "license": "MIT",
+    "source_repo": "https://github.com/anubisdarkwatch/GhostWatch",
+    "author": {
+      "github": "anubisdarkwatch",
+      "display_name": "anubisdarkwatch"
+    },
+    "share_code": "GHWT",
+    "permissions": {
+      "camera": false,
+      "microphone": false,
+      "imu": false,
+      "network": true,
+      "additional_hardware": true,
+      "background_service": false,
+      "external_display": false
+    },
+    "locales": {
+      "en": {
+        "title": "GhostWatch",
+        "summary": "Hybrid RF & GNSS anti-spoofing sentinel, 2.4G spectrum, CSI sentry & Foxhunt"
+      }
+    }
+  }
+}

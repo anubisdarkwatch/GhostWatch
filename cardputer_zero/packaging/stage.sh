@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+install -D -m 0644 ghostwatch_cz.py "$STAGE$APP_INSTALL_DIR/ghostwatch_cz.py"
+install -D -m 0644 gw_engine.py     "$STAGE$APP_INSTALL_DIR/gw_engine.py"
+install -D -m 0644 gw_sources.py    "$STAGE$APP_INSTALL_DIR/gw_sources.py"
+install -D -m 0644 gw_ui.py         "$STAGE$APP_INSTALL_DIR/gw_ui.py"
+
+tmp=$(mktemp)
+cat >"$tmp" <<'EOF'
+#!/bin/sh
+exec sudo -E python3 /usr/share/APPLaunch/apps/ghostwatch/ghostwatch_cz.py "$@"
+EOF
+install -D -m 0755 "$tmp" "$STAGE$INSTALL_PREFIX/bin/ghostwatch"
+rm -f "$tmp"
+chmod 0755 "$STAGE$INSTALL_PREFIX/bin/ghostwatch"

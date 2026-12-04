@@ -1,0 +1,621 @@
+"""GhostWatch Cardputer Zero — 320x170 RGB565 Tactical HUD Renderer (Pillow)."""
+
+from __future__ import annotations
+
+import math
+import os
+import struct
+from typing import List, Optional, Tuple
+
+from PIL import Image, ImageDraw, ImageFont
+
+try:
+    import numpy as np  # type: ignore
+except ImportError:
+    np = None
+
+from gw_engine import GhostWatchState, LEVEL_NAMES
+
+W, H = 320, 170
+
+# Dark Tactical Palette
+BG = (8, 13, 22)
+PANEL = (16, 25, 42)
+PANEL_HI = (24, 38, 64)
+BAR_BG = (12, 19, 34)
+BORDER = (34, 50, 78)
+TEXT = (232, 240, 252)
+MUTED = (130, 148, 176)
+CYAN = (56, 189, 248)
+EMERALD = (16, 185, 129)
+AMBER = (245, 158, 11)
+ORANGE = (249, 115, 22)
+RED = (239, 68, 68)
+PURPLE = (167, 139, 250)
+WHITE = (255, 255, 255)
+
+LEVEL_COLORS = (EMERALD, AMBER, ORANGE, RED)
+PAGE_NAMES = (
+    "SENTINEL",
+    "2.4G SPEC",
+    "SKYPLOT",
+    "CSI SENTRY",
+    "FOXHUNT",
+    "DRONE/SHAD",
+    "CONTROL",
+)
+PAGE_HINTS = (
+    "1-7:Tab  </>:Page  S:Sim  Z:Zone  Q:Quit",
+    "1-7:Tab  </>:Page  S:Sim  R:Reset  Q:Quit",
+    "1-7:Tab  </>:Page  Z/Ent:SaveZone  S:Sim",
+    "Ent:Arm/Disarm  R:Recal  C:Clear  </>:Page",
+    "Up/Dn:Sel  Ent:Lock  M:Mute  X:Stop",
+    "Up/Dn:Sel  Ent:Foxhunt  S:DroneSim",
+    "Up/Dn:Move  Ent:Toggle/Run  </>:Page",
+)
+
+CONTROL_ITEMS = (
+    ("sim", "Sim Mode"),
+    ("zone", "Save RF Fingerprint Zone"),
+    ("sentry", "CSI Perimeter Sentry"),
+    ("geiger", "Geiger Speaker Audio"),
+    ("ap", "Ghost Board SoftAP"),
+    ("led", "Ghost Board LED Mode"),
+    ("rebase", "Reset RF / GNSS Baseline"),
+    ("quit", "Quit GhostWatch"),
+)
+
+
+def _load_font(size: int, bold: bool = False) -> ImageFont.ImageFont:
+    candidates = (
+        [
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+            "C:/Windows/Fonts/segoeuib.ttf",
+            "C:/Windows/Fonts/arialbd.ttf",
+        ]
+        if bold
+        else [
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+            "C:/Windows/Fonts/segoeui.ttf",
+            "C:/Windows/Fonts/arial.ttf",
+        ]
+    )
+    for path in candidates:
+        if os.path.exists(path):
+            try:
+                return ImageFont.truetype(path, size)
+            except Exception:
+                continue
+    return ImageFont.load_default()
+
+
+def _load_mono(size: int, bold: bool = False) -> ImageFont.ImageFont:
+    candidates = (
+        [
+            "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
+            "C:/Windows/Fonts/consolab.ttf",
+        ]
+        if bold
+        else [
+            "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+            "C:/Windows/Fonts/consola.ttf",
+        ]
+    )
+    for path in candidates:
+        if os.path.exists(path):
+            try:
+                return ImageFont.truetype(path, size)
+            except Exception:
+                continue
+    return _load_font(size, bold=bold)
+
+
+def image_to_rgb565(img: Image.Image) -> bytes:
+    """Convert a 320x170 RGB Pillow Image into little-endian RGB565 framebuffer bytes."""
+    rgb = img if img.mode == "RGB" else img.convert("RGB")
+    if np is not None:
+        arr = np.asarray(rgb, dtype=np.uint16)
+        r = (arr[:, :, 0] & 0xF8) << 8
+        g = (arr[:, :, 1] & 0xFC) << 3
+        b = arr[:, :, 2] >> 3
+        return (r | g | b).astype("<u2").tobytes()
+    raw = rgb.tobytes()
+    out = bytearray(W * H * 2)
+    j = 0
+    for i in range(0, len(raw), 3):
+        val = ((raw[i] & 0xF8) << 8) | ((raw[i + 1] & 0xFC) << 3) | (raw[i + 2] >> 3)
+        struct.pack_into("<H", out, j, val)
+        j += 2
+    return bytes(out)
+
+
+class GhostWatchUI:
+    """Renders all 7 GhostWatch screens cleanly into 320x170 RGB images."""
+
+    def __init__(self):
+        self.f_xs = _load_font(9, bold=False)
+        self.f_sm = _load_font(10, bold=False)
+        self.f_sm_b = _load_font(10, bold=True)
+        self.f_md = _load_font(12, bold=True)
+        self.f_lg = _load_font(16, bold=True)
+        self.f_mono = _load_mono(10, bold=False)
+        self.f_mono_b = _load_mono(10, bold=True)
+
+    @staticmethod
+    def _clip(text: str, max_chars: int) -> str:
+        return text if len(text) <= max_chars else text[: max_chars - 1] + "~"
+
+    def _pill(
+        self,
+        d: ImageDraw.ImageDraw,
+        x: int,
+        y: int,
+        text: str,
+        fg: Tuple[int, int, int],
+        bg: Tuple[int, int, int],
+        font: Optional[ImageFont.ImageFont] = None,
+        pad_x: int = 5,
+        h: int = 13,
+    ) -> int:
+        f = font or self.f_xs
+        bbox = d.textbbox((0, 0), text, font=f)
+        tw = bbox[2] - bbox[0]
+        th = bbox[3] - bbox[1]
+        w = tw + pad_x * 2
+        d.rounded_rectangle([x, y, x + w, y + h], radius=3, fill=bg)
+        ty = y + (h - th) // 2 - bbox[1]
+        d.text((x + pad_x, ty), text, fill=fg, font=f)
+        return w
+
+    def render(
+        self,
+        st: GhostWatchState,
+        page: int,
+        fox_cursor: int = 0,
+        shadow_cursor: int = 0,
+        ctrl_cursor: int = 0,
+        toast: str = "",
+    ) -> Image.Image:
+        img = Image.new("RGB", (W, H), BG)
+        d = ImageDraw.Draw(img)
+
+        self._draw_topbar(d, st, page)
+
+        if page == 0:
+            self._draw_sentinel(d, st)
+        elif page == 1:
+            self._draw_spectrum(d, st)
+        elif page == 2:
+            self._draw_skyplot(d, st)
+        elif page == 3:
+            self._draw_sentry(d, st)
+        elif page == 4:
+            self._draw_foxhunt(d, st, fox_cursor)
+        elif page == 5:
+            self._draw_drones_shadow(d, st, shadow_cursor)
+        else:
+            self._draw_control(d, st, ctrl_cursor)
+
+        self._draw_bottombar(d, page, toast)
+        return img
+
+    def _draw_topbar(self, d: ImageDraw.ImageDraw, st: GhostWatchState, page: int) -> None:
+        d.rectangle([0, 0, W, 17], fill=BAR_BG)
+        d.line([0, 17, W, 17], fill=BORDER, width=1)
+
+        d.text((5, 2), "GHOSTWATCH", fill=CYAN, font=self.f_sm_b)
+
+        # Link / Mode pill
+        if st.board_connected:
+            x = 84 + self._pill(d, 82, 2, "C6 BOARD", BG, EMERALD, self.f_xs, pad_x=4, h=13)
+        else:
+            x = 84 + self._pill(d, 82, 2, "STANDALONE", BG, CYAN, self.f_xs, pad_x=4, h=13)
+
+        # Zone or Sim indicator
+        if st.zone_conflict:
+            self._pill(d, x + 2, 2, f"ZN:{self._clip(st.zone_name, 7)}!", WHITE, RED, self.f_xs, pad_x=4, h=13)
+        elif st.sim_mode != "off":
+            self._pill(d, x + 2, 2, f"SIM:{st.sim_mode.upper()[:6]}", BG, AMBER, self.f_xs, pad_x=4, h=13)
+        elif st.zone_name:
+            self._pill(
+                d, x + 2, 2, f"ZN:{self._clip(st.zone_name, 6)} {st.zone_pct}%", BG, EMERALD, self.f_xs, pad_x=4, h=13
+            )
+
+        # Right side page indicator
+        p_txt = f"{page + 1}/7 {PAGE_NAMES[page]}"
+        bbox = d.textbbox((0, 0), p_txt, font=self.f_xs)
+        tw = bbox[2] - bbox[0]
+        d.text((W - tw - 5, 3), p_txt, fill=MUTED, font=self.f_xs)
+
+    def _draw_bottombar(self, d: ImageDraw.ImageDraw, page: int, toast: str) -> None:
+        d.rectangle([0, 156, W, H], fill=BAR_BG)
+        d.line([0, 156, W, 156], fill=BORDER, width=1)
+        if toast:
+            d.text((6, 158), self._clip(toast, 52), fill=AMBER, font=self.f_xs)
+        else:
+            d.text((6, 158), PAGE_HINTS[page], fill=MUTED, font=self.f_xs)
+
+    # ── Page 0: SENTINEL ──────────────────────────────────────────────────────
+    def _draw_sentinel(self, d: ImageDraw.ImageDraw, st: GhostWatchState) -> None:
+        lvl = max(0, min(3, st.level))
+        col = LEVEL_COLORS[lvl]
+
+        # Top Threat Hero Card
+        d.rounded_rectangle([6, 21, 314, 66], radius=5, fill=PANEL, outline=col if lvl >= 2 else BORDER)
+        self._pill(d, 12, 26, LEVEL_NAMES[lvl], BG if lvl < 3 else WHITE, col, self.f_sm_b, pad_x=6, h=16)
+        d.text((92, 23), f"{st.score:3d}%", fill=col, font=self.f_lg)
+
+        # Compact right telemetry stats
+        d.text(
+            (152, 25),
+            f"SV:{st.sats:2d}  SNR:{st.snr_mean:4.1f}  JAC:{st.jacc_pct:3d}%",
+            fill=TEXT,
+            font=self.f_mono,
+        )
+        cam_col = RED if st.cam_suspects > 0 else MUTED
+        d.text(
+            (152, 38),
+            f"W:{st.wifi_cnt:2d} B:{st.ble_cnt:2d} 15.4:{st.i154_cnt:2d}  CAM:{st.cam_suspects}",
+            fill=cam_col if st.cam_suspects > 0 else MUTED,
+            font=self.f_mono,
+        )
+
+        # Progress bar
+        bx0, by0, bx1, by1 = 12, 54, 308, 61
+        d.rounded_rectangle([bx0, by0, bx1, by1], radius=3, fill=BG)
+        fw = int((bx1 - bx0) * max(0, min(100, st.score)) / 100)
+        if fw > 2:
+            d.rounded_rectangle([bx0, by0, bx0 + fw, by1], radius=3, fill=col)
+
+        # 6-Sensor Mini Cards
+        detectors = (
+            ("RF", st.s_rf),
+            ("KIN", st.s_kin),
+            ("SNR", st.s_snr),
+            ("CLK", st.s_clk),
+            ("CON", st.s_con),
+            ("JAM", st.s_jam),
+        )
+        cw = 48
+        gap = 4
+        for idx, (lbl, val) in enumerate(detectors):
+            x0 = 6 + idx * (cw + gap)
+            y0, y1 = 71, 126
+            vcol = RED if val >= 70 else (AMBER if val >= 35 else EMERALD)
+            d.rounded_rectangle([x0, y0, x0 + cw, y1], radius=4, fill=PANEL, outline=vcol if val >= 45 else BORDER)
+            d.text((x0 + 5, y0 + 3), lbl, fill=MUTED, font=self.f_xs)
+            # Vertical gauge bar
+            gx0, gy0, gx1, gy1 = x0 + 6, y0 + 17, x0 + cw - 6, y1 - 15
+            d.rounded_rectangle([gx0, gy0, gx1, gy1], radius=2, fill=BG)
+            gh = int((gy1 - gy0) * max(0, min(100, val)) / 100)
+            if gh > 0:
+                d.rounded_rectangle([gx0, gy1 - gh, gx1, gy1], radius=2, fill=vcol)
+            d.text((x0 + 13, y1 - 13), f"{val:3d}", fill=vcol if val > 0 else TEXT, font=self.f_mono)
+
+        # Summary strip
+        d.rounded_rectangle([6, 131, 314, 152], radius=4, fill=PANEL, outline=BORDER)
+        d.ellipse([12, 138, 19, 145], fill=col)
+        d.text((25, 135), self._clip(st.summary, 44), fill=TEXT, font=self.f_sm)
+
+    # ── Page 1: 2.4G SPECTRUM ─────────────────────────────────────────────────
+    def _draw_spectrum(self, d: ImageDraw.ImageDraw, st: GhostWatchState) -> None:
+        d.text((6, 20), "2.4 GHz ENERGY SPECTRUM (Ch 11-26)", fill=TEXT, font=self.f_sm_b)
+        dcol = RED if st.ed_delta_db >= 14 else (AMBER if st.ed_delta_db >= 8 else CYAN)
+        d.text((206, 20), f"PK:{st.ed_peak_dbm:3d}  d:{st.ed_delta_db:+4.1f}dB", fill=dcol, font=self.f_mono)
+
+        # Chart area
+        cx0, cy0, cx1, cy1 = 6, 34, 314, 132
+        d.rounded_rectangle([cx0, cy0, cx1, cy1], radius=4, fill=PANEL, outline=BORDER)
+
+        plot_x0, plot_y0, plot_y1 = 30, 40, 118
+        for db in (-90, -70, -50, -30):
+            frac = (db + 96) / 76.0
+            yy = int(plot_y1 - frac * (plot_y1 - plot_y0))
+            d.line([plot_x0, yy, cx1 - 6, yy], fill=(24, 36, 56), width=1)
+            d.text((8, yy - 5), f"{db}", fill=MUTED, font=self.f_xs)
+
+        bw = 14
+        bgap = 3
+        for i in range(16):
+            db = max(-96, min(-20, st.ed_dbm[i]))
+            base = max(-96.0, min(-20.0, st.ed_base[i]))
+            delta = db - base
+            frac = (db + 96) / 76.0
+            bh = max(2, int(frac * (plot_y1 - plot_y0)))
+            x0 = plot_x0 + 4 + i * (bw + bgap)
+            y0 = plot_y1 - bh
+
+            if delta >= 14 or db >= -46:
+                bcol = RED
+            elif delta >= 8 or db >= -60:
+                bcol = AMBER
+            elif db >= -76:
+                bcol = CYAN
+            else:
+                bcol = EMERALD
+
+            d.rectangle([x0, y0, x0 + bw, plot_y1], fill=bcol)
+
+            # Baseline marker tick
+            bfrac = (base + 96.0) / 76.0
+            by = int(plot_y1 - bfrac * (plot_y1 - plot_y0))
+            d.line([x0 - 1, by, x0 + bw + 1, by], fill=WHITE, width=1)
+
+            if i in (0, 3, 6, 9, 12, 15):
+                d.text((x0 + 1, plot_y1 + 2), str(11 + i), fill=MUTED, font=self.f_xs)
+
+        # Bottom metrics pills
+        y = 137
+        x = 6
+        x += self._pill(d, x, y, f"WiFi:{st.wifi_cnt}", CYAN, PANEL, self.f_mono, pad_x=6, h=15) + 5
+        x += self._pill(d, x, y, f"BLE:{st.ble_cnt}", PURPLE, PANEL, self.f_mono, pad_x=6, h=15) + 5
+        x += self._pill(d, x, y, f"15.4:{st.i154_cnt}", EMERALD, PANEL, self.f_mono, pad_x=6, h=15) + 5
+        jcol = RED if st.s_jam >= 60 else (AMBER if st.s_jam >= 30 else EMERALD)
+        self._pill(d, x, y, f"JAM:{st.s_jam}%", jcol, PANEL, self.f_mono_b, pad_x=6, h=15)
+
+    # ── Page 2: SKYPLOT & RF ZONE ─────────────────────────────────────────────
+    def _draw_skyplot(self, d: ImageDraw.ImageDraw, st: GhostWatchState) -> None:
+        # Left Polar Radar
+        cx, cy, r = 74, 88, 56
+        d.rounded_rectangle([6, 21, 142, 153], radius=5, fill=PANEL, outline=BORDER)
+        for ring in (r, int(r * 0.66), int(r * 0.33)):
+            d.ellipse([cx - ring, cy - ring, cx + ring, cy + ring], outline=(38, 58, 90), width=1)
+        d.line([cx - r, cy, cx + r, cy], fill=(32, 48, 74), width=1)
+        d.line([cx, cy - r, cx, cy + r], fill=(32, 48, 74), width=1)
+        d.text((cx - 3, cy - r - 9), "N", fill=CYAN, font=self.f_xs)
+        d.text((cx - 3, cy + r + 1), "S", fill=MUTED, font=self.f_xs)
+        d.text((cx + r + 2, cy - 5), "E", fill=MUTED, font=self.f_xs)
+        d.text((cx - r - 9, cy - 5), "W", fill=MUTED, font=self.f_xs)
+
+        cmap = {"G": CYAN, "R": AMBER, "E": EMERALD, "B": PURPLE}
+        for sat in st.sky_sats[:20]:
+            el = max(0, min(90, sat.el))
+            rad = r * (90.0 - el) / 90.0
+            ang = math.radians(sat.az - 90.0)
+            sx = int(cx + rad * math.cos(ang))
+            sy = int(cy + rad * math.sin(ang))
+            scol = cmap.get(sat.constell, CYAN)
+            dot_r = 4 if sat.snr >= 35 else (3 if sat.snr >= 20 else 2)
+            d.ellipse([sx - dot_r, sy - dot_r, sx + dot_r, sy + dot_r], fill=scol, outline=BG)
+            if sat.snr >= 30:
+                d.text((sx + 4, sy - 5), str(sat.prn), fill=TEXT, font=self.f_xs)
+
+        if not st.sky_sats:
+            d.text((34, 82), "NO GNSS SATS", fill=MUTED, font=self.f_sm)
+
+        # Right Top Card: GNSS Fix
+        d.rounded_rectangle([147, 21, 314, 86], radius=5, fill=PANEL, outline=BORDER)
+        if st.sim_mode != "off":
+            self._pill(d, 153, 25, f"SIM: {st.sim_mode.upper()}", BG, AMBER, self.f_xs, pad_x=5, h=13)
+        elif st.has_fix:
+            self._pill(d, 153, 25, "3D GNSS FIX", BG, EMERALD, self.f_xs, pad_x=5, h=13)
+        else:
+            self._pill(d, 153, 25, "NO GPS FIX", TEXT, BORDER, self.f_xs, pad_x=5, h=13)
+
+        d.text((246, 26), f"SV:{st.sats:2d}", fill=CYAN, font=self.f_mono_b)
+        if st.has_fix:
+            d.text((153, 42), f"LAT {st.lat:9.5f}", fill=TEXT, font=self.f_mono)
+            d.text((153, 54), f"LON {st.lon:9.5f}", fill=TEXT, font=self.f_mono)
+            d.text((153, 68), f"SNR {st.snr_mean:4.1f}  SD {st.snr_sd:3.1f}", fill=MUTED, font=self.f_mono)
+        else:
+            d.text((153, 45), "Plug USB/Grove GPS or", fill=MUTED, font=self.f_xs)
+            d.text((153, 57), "press S for Indoor Sim", fill=MUTED, font=self.f_xs)
+            d.text((153, 70), f"Disp: {int(st.disp_m)}m  Jacc: {st.jacc_pct}%", fill=CYAN, font=self.f_xs)
+
+        # Right Bottom Card: RF Fingerprint Zone
+        zborder = RED if st.zone_conflict else BORDER
+        d.rounded_rectangle([147, 91, 314, 153], radius=5, fill=PANEL, outline=zborder)
+        d.text((153, 95), "RF FINGERPRINT ZONE", fill=CYAN, font=self.f_xs)
+        if st.zone_conflict:
+            self._pill(d, 153, 108, f"SPOOF! {st.zone_name} {st.zone_pct}%", WHITE, RED, self.f_xs, pad_x=5, h=14)
+        elif st.zone_name:
+            self._pill(d, 153, 108, f"{st.zone_name} ({st.zone_pct}% match)", BG, EMERALD, self.f_xs, pad_x=5, h=14)
+        else:
+            d.text((153, 110), "Unmapped RF area", fill=MUTED, font=self.f_sm)
+
+        d.text((153, 127), f"Saved Zones: {st.zone_saved_cnt}/8", fill=TEXT, font=self.f_xs)
+        # Constellation legend
+        d.text((153, 140), "G:GPS", fill=CYAN, font=self.f_xs)
+        d.text((192, 140), "R:GLO", fill=AMBER, font=self.f_xs)
+        d.text((232, 140), "E:GAL", fill=EMERALD, font=self.f_xs)
+        d.text((272, 140), "B:BDS", fill=PURPLE, font=self.f_xs)
+
+    # ── Page 3: CSI PERIMETER SENTRY ──────────────────────────────────────────
+    def _draw_sentry(self, d: ImageDraw.ImageDraw, st: GhostWatchState) -> None:
+        # Top status banner
+        if st.sentry_state == 11:
+            s_lbl, s_fg, s_bg = "BREACH!", WHITE, RED
+        elif st.sentry_state == 10:
+            s_lbl, s_fg, s_bg = "ARMED", BG, EMERALD
+        elif 1 <= st.sentry_state <= 5:
+            s_lbl, s_fg, s_bg = f"ARMING {st.sentry_state}s", BG, AMBER
+        else:
+            s_lbl, s_fg, s_bg = "DISARMED", TEXT, BORDER
+
+        self._pill(d, 6, 22, s_lbl, s_fg, s_bg, self.f_sm_b, pad_x=7, h=16)
+        mcol = RED if st.csi_mot >= st.csi_thresh else CYAN
+        d.text((92, 24), f"MOT:{st.csi_mot:3d}%", fill=mcol, font=self.f_mono_b)
+        d.text((162, 24), f"THR:{st.csi_thresh:2d}%", fill=AMBER, font=self.f_mono)
+        bcol = RED if st.breach_cnt > 0 else MUTED
+        d.text((228, 24), f"BREACH:{st.breach_cnt}", fill=bcol, font=self.f_mono_b)
+
+        # Motion Sparkline Graph
+        gx0, gy0, gx1, gy1 = 6, 43, 314, 125
+        d.rounded_rectangle([gx0, gy0, gx1, gy1], radius=5, fill=PANEL, outline=RED if st.sentry_state == 11 else BORDER)
+
+        # Mode label inside top-right
+        mode_tag = "WiFi-6 CSI" if st.board_connected else "AP-RSSI Motion"
+        d.text((gx1 - 88, gy0 + 4), mode_tag, fill=MUTED, font=self.f_xs)
+
+        # Threshold dashed line
+        ty = int((gy1 - 4) - (st.csi_thresh / 100.0) * (gy1 - gy0 - 10))
+        for xx in range(gx0 + 6, gx1 - 6, 8):
+            d.line([xx, ty, min(xx + 4, gx1 - 6), ty], fill=AMBER, width=1)
+
+        # Plot history
+        hist = st.csi_hist[-60:] if st.csi_hist else [0]
+        if len(hist) >= 2:
+            pts = []
+            span_x = (gx1 - gx0 - 12)
+            span_y = (gy1 - gy0 - 12)
+            for idx, v in enumerate(hist):
+                px = int(gx0 + 6 + idx * span_x / max(1, len(hist) - 1))
+                py = int((gy1 - 4) - (max(0, min(100, v)) / 100.0) * span_y)
+                pts.append((px, py))
+            # Subtle fill polygon
+            poly = [(pts[0][0], gy1 - 3)] + pts + [(pts[-1][0], gy1 - 3)]
+            fill_col = (55, 22, 30) if st.sentry_state == 11 else (16, 45, 68)
+            d.polygon(poly, fill=fill_col)
+            line_col = RED if st.sentry_state == 11 else CYAN
+            d.line(pts, fill=line_col, width=2)
+
+        # Bottom breach log card
+        d.rounded_rectangle([6, 130, 314, 152], radius=4, fill=PANEL, outline=BORDER)
+        if st.breach_log:
+            recent = "  ".join(f"T+{ts}s({pk}%)" for ts, pk in st.breach_log[-3:])
+            d.text((12, 135), f"Log: {recent}", fill=RED, font=self.f_mono)
+        elif st.sentry_state == 10:
+            d.text((12, 135), "Perimeter armed & quiet — monitoring motion...", fill=EMERALD, font=self.f_sm)
+        else:
+            d.text((12, 135), "Press Enter to ARM 5s countdown tripwire", fill=MUTED, font=self.f_sm)
+
+    # ── Page 4: FOXHUNT & CAM DETECTOR ────────────────────────────────────────
+    def _draw_foxhunt(self, d: ImageDraw.ImageDraw, st: GhostWatchState, cursor: int) -> None:
+        # Top Geiger Meter Card
+        d.rounded_rectangle([6, 21, 314, 71], radius=5, fill=PANEL, outline=CYAN if st.fox_active else BORDER)
+        snd_lbl, snd_col = ("SND", EMERALD) if st.geiger_audio else ("MUT", MUTED)
+        self._pill(d, 276, 25, snd_lbl, BG if st.geiger_audio else TEXT, snd_col, self.f_xs, pad_x=5, h=13)
+
+        if st.fox_active:
+            lbl = self._clip(st.fox_label or "TARGET", 12)
+            d.text((12, 25), f"LOCK: {lbl} ({st.fox_mac})", fill=CYAN, font=self.f_sm_b)
+            rcol = RED if st.fox_rssi >= -50 else (AMBER if st.fox_rssi >= -68 else EMERALD)
+            d.text((12, 39), f"{st.fox_rssi:4d} dBm", fill=rcol, font=self.f_md)
+            d.text((92, 41), f"PK:{st.fox_peak:4d}  PPS:{st.fox_pps:2d}", fill=TEXT, font=self.f_mono)
+            # Geiger gradient bar (24 crisp uniform segments)
+            bx0, by0, bx1, by1 = 12, 57, 308, 66
+            d.rounded_rectangle([bx0, by0, bx1, by1], radius=3, fill=BG)
+            frac = max(0.0, min(1.0, (st.fox_rssi + 95) / 65.0))
+            segs = 24
+            lit = int(round(frac * segs))
+            for s in range(segs):
+                sx0 = bx0 + 3 + s * 12
+                sx1 = sx0 + 9
+                if s < lit:
+                    scol = EMERALD if s < 10 else (AMBER if s < 17 else RED)
+                else:
+                    scol = (22, 32, 48)
+                d.rectangle([sx0, by0 + 2, sx1, by1 - 2], fill=scol)
+            # Peak tick
+            pfrac = max(0.0, min(1.0, (st.fox_peak + 95) / 65.0))
+            px = int(bx0 + pfrac * (bx1 - bx0))
+            d.line([px, by0 - 1, px, by1 + 1], fill=WHITE, width=2)
+        else:
+            d.text((12, 26), "FOXHUNT STANDBY — Select target + Enter", fill=TEXT, font=self.f_sm_b)
+            d.text(
+                (12, 42),
+                f"Cam Suspects: {st.cam_suspects}   Top Score: {st.top_cam_score}%",
+                fill=AMBER if st.cam_suspects else MUTED,
+                font=self.f_mono,
+            )
+            d.rounded_rectangle([12, 57, 308, 66], radius=3, fill=BG)
+
+        # Scrollable Emitter / Camera Suspect List (4 rows)
+        d.rounded_rectangle([6, 75, 314, 153], radius=5, fill=PANEL, outline=BORDER)
+        items = st.emitters
+        if not items:
+            d.text((18, 106), "Scanning 2.4 GHz Wi-Fi & BLE emitters...", fill=MUTED, font=self.f_sm)
+            return
+
+        cursor = max(0, min(len(items) - 1, cursor))
+        start = max(0, min(cursor - 1, max(0, len(items) - 4)))
+        for row_i, em in enumerate(items[start : start + 4]):
+            idx = start + row_i
+            ry = 79 + row_i * 18
+            sel = idx == cursor
+            if sel:
+                d.rounded_rectangle([9, ry, 311, ry + 16], radius=3, fill=PANEL_HI, outline=CYAN)
+            p_bg = CYAN if em.proto == "WiFi" else PURPLE
+            self._pill(d, 12, ry + 2, em.proto[0], BG, p_bg, self.f_xs, pad_x=3, h=12)
+            d.text((31, ry + 2), self._clip(em.label, 14), fill=WHITE if sel else TEXT, font=self.f_sm)
+            if em.cam_score >= 35:
+                ccol = RED if em.cam_score >= 55 else AMBER
+                self._pill(d, 148, ry + 2, f"CAM {em.cam_score}", WHITE if em.cam_score >= 55 else BG, ccol, self.f_xs, pad_x=4, h=12)
+            else:
+                d.text((148, ry + 3), em.mac[-8:], fill=MUTED, font=self.f_mono)
+            d.text((220, ry + 3), f"C{em.channel:02d}", fill=MUTED, font=self.f_mono)
+            rcol = EMERALD if em.rssi >= -60 else (AMBER if em.rssi >= -78 else MUTED)
+            d.text((254, ry + 3), f"{em.rssi:4d}dB", fill=rcol, font=self.f_mono_b)
+
+    # ── Page 5: DRONES & RF SHADOW ────────────────────────────────────────────
+    def _draw_drones_shadow(self, d: ImageDraw.ImageDraw, st: GhostWatchState, cursor: int) -> None:
+        # Top Card: Drone Remote ID
+        d.rounded_rectangle([6, 21, 314, 83], radius=5, fill=PANEL, outline=ORANGE if st.drones else BORDER)
+        d.text((12, 24), f"DRONE REMOTE ID ({len(st.drones)})", fill=ORANGE if st.drones else CYAN, font=self.f_sm_b)
+        if not st.drones:
+            d.text((12, 44), "No ASTM F3411 Drone RID beacons detected.", fill=MUTED, font=self.f_sm)
+            d.text((12, 60), "Press S to test Drone Sim, or attach Ghost Board.", fill=MUTED, font=self.f_xs)
+        else:
+            for i, dr in enumerate(st.drones[:2]):
+                yy = 40 + i * 20
+                d.text((12, yy), self._clip(dr.uas_id, 18), fill=WHITE, font=self.f_mono_b)
+                dist_s = f"{int(dr.dist_m)}m" if dr.dist_m >= 0 else "?"
+                d.text((160, yy), f"D:{dist_s} AGL:{int(dr.agl_m)}m {dr.rssi}dB", fill=AMBER, font=self.f_mono)
+
+        # Bottom Card: RF Shadow Trackers
+        d.rounded_rectangle([6, 88, 314, 153], radius=5, fill=PANEL, outline=RED if st.shadow_cnt else BORDER)
+        d.text((12, 91), f"RF SHADOW TRACKERS ({len(st.shadows)})", fill=PURPLE, font=self.f_sm_b)
+        if not st.shadows:
+            d.text((12, 112), "No persistent AirTag / Tile / SmartTag shadows.", fill=MUTED, font=self.f_sm)
+            d.text((12, 128), "Background BLE scan monitors nearby beacons.", fill=MUTED, font=self.f_xs)
+        else:
+            cursor = max(0, min(len(st.shadows) - 1, cursor))
+            start = max(0, min(cursor, max(0, len(st.shadows) - 2)))
+            for row_i, sh in enumerate(st.shadows[start : start + 2]):
+                idx = start + row_i
+                ry = 109 + row_i * 20
+                sel = idx == cursor
+                if sel:
+                    d.rounded_rectangle([10, ry, 310, ry + 18], radius=3, fill=PANEL_HI, outline=CYAN)
+                scol = RED if sh.score >= 60 else AMBER
+                self._pill(d, 14, ry + 2, f"{sh.score:2d}%", WHITE if sh.score >= 60 else BG, scol, self.f_xs, pad_x=4, h=13)
+                d.text((54, ry + 3), self._clip(sh.kind, 10), fill=WHITE if sel else TEXT, font=self.f_sm_b)
+                d.text((134, ry + 3), sh.mac[-11:], fill=MUTED, font=self.f_mono)
+                d.text((230, ry + 3), f"x{sh.seen:<2d} {sh.rssi:4d}dB", fill=CYAN, font=self.f_mono)
+
+    # ── Page 6: CONTROL ───────────────────────────────────────────────────────
+    def _draw_control(self, d: ImageDraw.ImageDraw, st: GhostWatchState, cursor: int) -> None:
+        d.rounded_rectangle([6, 21, 314, 153], radius=5, fill=PANEL, outline=BORDER)
+
+        sentry_txt = "ARMED" if st.sentry_state >= 10 else ("ARMING" if st.sentry_state > 0 else "DISARMED")
+        vals = {
+            "sim": st.sim_mode.upper(),
+            "zone": f"SAVED {st.zone_saved_cnt}/8",
+            "sentry": sentry_txt,
+            "geiger": "ON" if st.geiger_audio else "MUTED",
+            "ap": ("ON" if st.ap_on else "OFF") if st.board_connected else "C6 ONLY",
+            "led": st.led_mode.upper() if st.board_connected else "C6 ONLY",
+            "rebase": "EXECUTE",
+            "quit": "EXIT APP",
+        }
+
+        cursor = max(0, min(len(CONTROL_ITEMS) - 1, cursor))
+        visible = 6
+        start = max(0, min(cursor - 2, len(CONTROL_ITEMS) - visible))
+        for row_i, (key, title) in enumerate(CONTROL_ITEMS[start : start + visible]):
+            idx = start + row_i
+            ry = 25 + row_i * 21
+            sel = idx == cursor
+            if sel:
+                d.rounded_rectangle([10, ry, 310, ry + 19], radius=4, fill=PANEL_HI, outline=CYAN)
+            d.text((16, ry + 3), title, fill=WHITE if sel else TEXT, font=self.f_sm_b if sel else self.f_sm)
+
+            vtxt = vals[key]
+            vcol = RED if key == "quit" else (EMERALD if vtxt in ("ON", "ARMED") else (AMBER if key == "sim" and st.sim_mode != "off" else CYAN))
+            if vtxt == "C6 ONLY":
+                vcol = MUTED
+            bbox = d.textbbox((0, 0), vtxt, font=self.f_mono_b)
+            tw = bbox[2] - bbox[0]
+            d.text((302 - tw, ry + 4), vtxt, fill=vcol, font=self.f_mono_b)
