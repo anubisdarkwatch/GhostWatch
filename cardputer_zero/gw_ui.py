@@ -301,9 +301,9 @@ class GhostWatchUI:
 
     # ── Page 1: 2.4G SPECTRUM ─────────────────────────────────────────────────
     def _draw_spectrum(self, d: ImageDraw.ImageDraw, st: GhostWatchState) -> None:
-        d.text((6, 20), "2.4 GHz ENERGY SPECTRUM (Ch 11-26)", fill=TEXT, font=self.f_sm_b)
+        d.text((6, 20), "2.4G SPECTRUM (Ch 11-26)", fill=TEXT, font=self.f_sm_b)
         dcol = RED if st.ed_delta_db >= 14 else (AMBER if st.ed_delta_db >= 8 else CYAN)
-        d.text((206, 20), f"PK:{st.ed_peak_dbm:3d}  d:{st.ed_delta_db:+4.1f}dB", fill=dcol, font=self.f_mono)
+        d.text((196, 20), f"PK:{st.ed_peak_dbm:3d}  d:{st.ed_delta_db:+4.1f}dB", fill=dcol, font=self.f_mono)
 
         # Chart area
         cx0, cy0, cx1, cy1 = 6, 34, 314, 132

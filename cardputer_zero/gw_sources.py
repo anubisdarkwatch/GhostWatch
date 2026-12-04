@@ -385,8 +385,16 @@ class LinuxRfScanner:
         return items[:48]
 
     def _scan_ble(self) -> List[EmitterItem]:
-        """Lightweight passive read of BlueZ discovered devices."""
+        """Lightweight passive read of BlueZ discovered devices (with periodic 2s sweep)."""
         try:
+            self._ble_tick = getattr(self, "_ble_tick", 0) + 1
+            if self._ble_tick % 4 == 1:
+                subprocess.run(
+                    ["bluetoothctl", "--timeout", "2", "scan", "on"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=4,
+                )
             out = subprocess.check_output(
                 ["bluetoothctl", "devices"],
                 text=True,

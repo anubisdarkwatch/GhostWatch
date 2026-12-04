@@ -40,9 +40,13 @@ Icon=share/images/ghostwatch.png
 Terminal=false
 EOF
 
-for grp in video input dialout audio; do
-    if getent group "${grp}" >/dev/null && id -u pi >/dev/null 2>&1; then
-        sudo usermod -aG "${grp}" pi || true
+for usr in pi m5stack; do
+    if id -u "${usr}" >/dev/null 2>&1; then
+        for grp in video input dialout audio; do
+            if getent group "${grp}" >/dev/null; then
+                sudo usermod -aG "${grp}" "${usr}" || true
+            fi
+        done
     fi
 done
 

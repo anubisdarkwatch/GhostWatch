@@ -1,8 +1,12 @@
 #!/bin/sh
 set -e
-for grp in video input dialout audio; do
-    if getent group "$grp" >/dev/null && id -u pi >/dev/null 2>&1; then
-        usermod -aG "$grp" pi || true
+for usr in pi m5stack; do
+    if id -u "$usr" >/dev/null 2>&1; then
+        for grp in video input dialout audio; do
+            if getent group "$grp" >/dev/null; then
+                usermod -aG "$grp" "$usr" || true
+            fi
+        done
     fi
 done
 exit 0

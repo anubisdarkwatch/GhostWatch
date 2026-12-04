@@ -379,22 +379,27 @@ class StandaloneEngine:
                         val = max(-95, min(-15, e.rssi - (6 if d else 0) + sim_ed_boost))
                         if val > ed[idx]:
                             ed[idx] = val
-        self.ed_sweeps += 1
+        # Only learn the 2.4 GHz baseline once the first real Wi-Fi scan (or sim) has data,
+        # preventing a false "2.4G RF JAMMING" spike when iw scan returns its first batch.
+        if wifi_emitters or st.sim_mode != "off":
+            self.ed_sweeps += 1
         sum_d = 0.0
         elevated = 0
         for i in range(16):
             st.ed_dbm[i] = ed[i]
-            if self.ed_sweeps <= 3:
-                st.ed_base[i] = float(ed[i]) if self.ed_sweeps == 1 else (st.ed_base[i] + ed[i]) * 0.5
+            if self.ed_sweeps == 0:
+                st.ed_base[i] = float(ed[i])
+            elif self.ed_sweeps <= 4:
+                st.ed_base[i] = float(ed[i]) if self.ed_sweeps == 1 else (st.ed_base[i] * 0.5 + ed[i] * 0.5)
             else:
                 delta = ed[i] - st.ed_base[i]
                 sum_d += delta
                 if delta >= 14.0:
                     elevated += 1
-                if delta < 8.0:
-                    st.ed_base[i] = st.ed_base[i] * 0.96 + ed[i] * 0.04
+                if delta < 10.0:
+                    st.ed_base[i] = st.ed_base[i] * 0.94 + ed[i] * 0.06
         st.ed_peak_dbm = max(ed)
-        st.ed_delta_db = (sum_d / 16.0) if self.ed_sweeps > 3 else 0.0
+        st.ed_delta_db = (sum_d / 16.0) if self.ed_sweeps > 4 else 0.0
 
         # Standalone motion fallback (RSSI fluctuation of strongest AP)
         if wifi_emitters:

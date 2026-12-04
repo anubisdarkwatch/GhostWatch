@@ -515,16 +515,49 @@ def generate_screenshots(out_dir: str) -> List[Path]:
 
 def run_preview() -> None:
     """Interactive desktop Tkinter preview (scaled 2x to 640x340) for testing on PC/Mac."""
+    import random
     import tkinter as tk
     from PIL import ImageTk
 
     app = GhostWatchApp()
     app.state.sim_mode = "walk"
+
+    # On Windows/macOS where Linux `iw`/`bluetoothctl` aren't present, feed realistic
+    # demo emitters with gentle RSSI drift so Spectrum, Foxhunt, Zones & Sentry feel live.
+    if os.name != "posix":
+        demo_wifi = [
+            EmitterItem("2C:AA:8E:11:4A:9B", "WyzeCam", "WiFi", 6, -46, -42, True, 71, 18),
+            EmitterItem("DC:DA:0C:78:21:0F", "Espressif", "WiFi", 11, -55, -52, True, 71, 14),
+            EmitterItem("B0:BE:76:90:12:AA", "HomeNet_2G", "WiFi", 1, -48, -46, False, 0, 6),
+            EmitterItem("44:D9:E7:22:8C:10", "UniFi-Lab", "WiFi", 6, -61, -59, False, 0, 4),
+            EmitterItem("E8:9F:80:41:55:D1", "Neighbor_5G", "WiFi", 11, -72, -70, False, 0, 2),
+            EmitterItem("94:83:C4:10:0B:77", "GL-MT3000", "WiFi", 9, -64, -62, False, 0, 5),
+        ]
+        demo_ble = [
+            EmitterItem("F1:A2:33:44:55:01", "AirTag", "BLE", 37, -58, -55, False, 0, 2),
+            EmitterItem("D2:4B:19:88:7C:12", "Tile", "BLE", 38, -74, -71, False, 0, 1),
+        ]
+
+        def _demo_snapshot():
+            for e in demo_wifi:
+                e.rssi = max(-92, min(-32, e.rssi + random.choice((-2, -1, 0, 0, 1, 2))))
+                e.peak_rssi = max(e.peak_rssi, e.rssi)
+            for b in demo_ble:
+                b.rssi = max(-92, min(-38, b.rssi + random.choice((-1, 0, 1))))
+                b.peak_rssi = max(b.peak_rssi, b.rssi)
+            return list(demo_wifi), list(demo_ble)
+
+        app.rf_scan.snapshot = _demo_snapshot  # type: ignore[method-assign]
+
     app.start_sources()
 
     root = tk.Tk()
     root.title("GhostWatch — Cardputer Zero Preview (320x170 @ 2x)")
     root.configure(bg="#080d16")
+    root.lift()
+    root.attributes("-topmost", True)
+    root.after(600, lambda: root.attributes("-topmost", False))
+    root.focus_force()
     lbl = tk.Label(root, bg="#080d16")
     lbl.pack(padx=8, pady=8)
 
