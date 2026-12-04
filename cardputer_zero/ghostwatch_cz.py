@@ -204,17 +204,23 @@ class GhostWatchApp:
         now = time.monotonic()
         with self.lock:
             connected = self.state.board_connected
-            if not connected and (now - self._last_step) >= 1.0:
+            if (now - self._last_step) >= 1.0:
                 self._last_step = now
                 wifi, ble = self.rf_scan.snapshot()
-                gps_snap = self.gps.snapshot()
-                if gps_snap and gps_snap.get("port"):
-                    self.state.gps_port = gps_snap["port"]
-                else:
-                    self.state.gps_port = ""
-                alert = self.engine.step_1hz(self.state, wifi, ble, gps_snap)
-                if alert:
-                    self.set_toast("ALERT: Threat / Perimeter breach detected!", 4.0)
+                if not connected:
+                    gps_snap = self.gps.snapshot()
+                    if gps_snap and gps_snap.get("port"):
+                        self.state.gps_port = gps_snap["port"]
+                    else:
+                        self.state.gps_port = ""
+                    alert = self.engine.step_1hz(self.state, wifi, ble, gps_snap)
+                    if alert:
+                        self.set_toast("ALERT: Threat / Perimeter breach detected!", 4.0)
+                elif wifi or ble:
+                    # Keep emitter list fresh in Ghost Board mode so Foxhunt locks any local MAC
+                    merged = list(wifi) + list(ble)
+                    merged.sort(key=lambda x: (x.cam_score, x.rssi), reverse=True)
+                    self.state.emitters = merged[:24]
 
             self.geiger.maybe_click(
                 self.state.geiger_audio,

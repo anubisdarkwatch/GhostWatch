@@ -8,6 +8,7 @@
 #include "cam_foxhunt.h"
 #include "csi_radar.h"
 #include "esp_system.h"
+#include "flipper_bridge.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "led_status.h"
@@ -168,6 +169,16 @@ static void print_pinout(void)
 
 static void process_line(char *line)
 {
+    /* Companion protocol over USB-C (e.g. Cardputer Zero): CMD:* */
+    while (*line == ' ' || *line == '\t') line++;
+    if (strncasecmp(line, "CMD:", 4) == 0) {
+        if (strncasecmp(line, "CMD:BRIDGE:OFF", 14) != 0) {
+            flipper_bridge_set_usb_stream(true);
+        }
+        flipper_bridge_handle_cmd(line);
+        return;
+    }
+
     char *cmd = strtok(line, " \t\r\n");
     if (!cmd) return;
 
@@ -367,6 +378,11 @@ static void process_line(char *line)
         if (arg && strcasecmp(arg, "on") == 0)       { ghostwatch_set_stream(true);  printf("Stream ON\n"); }
         else if (arg && strcasecmp(arg, "off") == 0) { ghostwatch_set_stream(false); printf("Stream OFF\n"); }
         else printf("Stream is %s\n", ghostwatch_get_stream() ? "ON" : "OFF");
+    } else if (strcasecmp(cmd, "bridge") == 0) {
+        char *arg = strtok(NULL, " \t\r\n");
+        if (arg && strcasecmp(arg, "on") == 0)       { flipper_bridge_set_usb_stream(true);  printf("USB bridge ON\n"); }
+        else if (arg && strcasecmp(arg, "off") == 0) { flipper_bridge_set_usb_stream(false); printf("USB bridge OFF\n"); }
+        else printf("USB bridge is %s\n", flipper_bridge_get_usb_stream() ? "ON" : "OFF");
     } else if (strcasecmp(cmd, "setpin") == 0) {
         char *k = strtok(NULL, " \t\r\n");
         char *v = strtok(NULL, " \t\r\n");
@@ -415,20 +431,28 @@ static void cli_task(void *arg)
         if (ch == '\r' || ch == '\n') {
             if (pos > 0) {
                 line[pos] = '\0';
-                putchar('\n');
+                if (!flipper_bridge_get_usb_stream()) {
+                    putchar('\n');
+                }
                 process_line(line);
                 pos = 0;
             }
-            printf("> ");
-            fflush(stdout);
+            if (!flipper_bridge_get_usb_stream()) {
+                printf("> ");
+                fflush(stdout);
+            }
         } else if ((ch == '\b' || ch == 127) && pos > 0) {
             pos--;
-            printf("\b \b");
-            fflush(stdout);
+            if (!flipper_bridge_get_usb_stream()) {
+                printf("\b \b");
+                fflush(stdout);
+            }
         } else if (ch >= 32 && ch < 127 && pos < sizeof(line) - 1) {
             line[pos++] = (char)ch;
-            putchar(ch);
-            fflush(stdout);
+            if (!flipper_bridge_get_usb_stream()) {
+                putchar(ch);
+                fflush(stdout);
+            }
         }
     }
 }

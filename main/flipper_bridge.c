@@ -16,6 +16,29 @@
 
 static const char *TAG = "flip_uart";
 static bool s_ready = false;
+static volatile bool s_usb_stream = false;
+
+void flipper_bridge_set_usb_stream(bool on)
+{
+    s_usb_stream = on;
+}
+
+bool flipper_bridge_get_usb_stream(void)
+{
+    return s_usb_stream;
+}
+
+static void bridge_emit(const char *buf, size_t len)
+{
+    if (!buf || len == 0) return;
+    if (s_ready) {
+        uart_write_bytes(UART_NUM_0, buf, len);
+    }
+    if (s_usb_stream) {
+        fwrite(buf, 1, len, stdout);
+        fflush(stdout);
+    }
+}
 
 static bool parse_mac_str(const char *s, uint8_t out[6])
 {
@@ -28,7 +51,7 @@ static bool parse_mac_str(const char *s, uint8_t out[6])
     return true;
 }
 
-static void handle_flipper_cmd(char *line)
+void flipper_bridge_handle_cmd(char *line)
 {
     /* Trim CR/LF */
     size_t len = strlen(line);
@@ -37,7 +60,18 @@ static void handle_flipper_cmd(char *line)
     }
     if (len < 4) return;
 
-    ESP_LOGI(TAG, "Flipper RX: %s", line);
+    if (strcasecmp(line, "CMD:BRIDGE:ON") == 0) {
+        s_usb_stream = true;
+        return;
+    }
+    if (strcasecmp(line, "CMD:BRIDGE:OFF") == 0) {
+        s_usb_stream = false;
+        return;
+    }
+
+    if (!s_usb_stream) {
+        ESP_LOGI(TAG, "Companion RX: %s", line);
+    }
 
     if (strncasecmp(line, "CMD:SIM:", 8) == 0) {
         const char *v = line + 8;
@@ -100,7 +134,7 @@ static void flipper_rx_task(void *arg)
             if (c == '\n' || c == '\r') {
                 if (pos > 0) {
                     line[pos] = '\0';
-                    handle_flipper_cmd(line);
+                    flipper_bridge_handle_cmd(line);
                     pos = 0;
                 }
             } else if (pos < sizeof(line) - 1 && c >= 32 && c < 127) {
@@ -138,7 +172,7 @@ esp_err_t flipper_bridge_init(void)
 
 void flipper_bridge_publish(const ghostwatch_telemetry_t *t)
 {
-    if (!s_ready || !t) return;
+    if ((!s_ready && !s_usb_stream) || !t) return;
 
     const char *drone_id = (t->drones.count > 0) ? t->drones.tracks[0].uas_id : "-";
     int drone_dist = (t->drones.count > 0 && t->drones.tracks[0].dist_m >= 0)
@@ -174,7 +208,7 @@ void flipper_bridge_publish(const ghostwatch_telemetry_t *t)
         t->report.summary);
 
     if (n > 0) {
-        uart_write_bytes(UART_NUM_0, frame, (size_t)n);
+        bridge_emit(frame, (size_t)n);
     }
 
     /* 2. Live 16-channel 2.4 GHz ED Spectrum ($ED) + baseline ($EB) */
@@ -183,14 +217,14 @@ void flipper_bridge_publish(const ghostwatch_telemetry_t *t)
         pos += snprintf(frame + pos, sizeof(frame) - (size_t)pos, ",%d", (int)t->rf.ed_dbm[i]);
     }
     pos += snprintf(frame + pos, sizeof(frame) - (size_t)pos, "\n");
-    uart_write_bytes(UART_NUM_0, frame, (size_t)pos);
+    bridge_emit(frame, (size_t)pos);
 
     pos = snprintf(frame, sizeof(frame), "$EB");
     for (int i = 0; i < RF_ED_CHANNELS && pos < (int)sizeof(frame) - 8; i++) {
         pos += snprintf(frame + pos, sizeof(frame) - (size_t)pos, ",%d", (int)t->rf.ed_baseline_dbm[i]);
     }
     pos += snprintf(frame + pos, sizeof(frame) - (size_t)pos, "\n");
-    uart_write_bytes(UART_NUM_0, frame, (size_t)pos);
+    bridge_emit(frame, (size_t)pos);
 
     /* 3. Top 10 visible satellites for Flipper Mini Polar Skyplot ($SK) */
     uint8_t vis = 0;
@@ -212,7 +246,7 @@ void flipper_bridge_publish(const ghostwatch_telemetry_t *t)
         emitted++;
     }
     pos += snprintf(frame + pos, sizeof(frame) - (size_t)pos, "\n");
-    uart_write_bytes(UART_NUM_0, frame, (size_t)pos);
+    bridge_emit(frame, (size_t)pos);
 
     /* 4. v3.0 Extension frame ($EX): RF Zones, CSI Sentry, Hidden Cams, Foxhunt Geiger */
     uint8_t sentry_st = 0;
@@ -249,13 +283,13 @@ void flipper_bridge_publish(const ghostwatch_telemetry_t *t)
         fox_mac,
         (unsigned)t->zones.zone_count);
     if (pos > 0) {
-        uart_write_bytes(UART_NUM_0, frame, (size_t)pos);
+        bridge_emit(frame, (size_t)pos);
     }
 }
 
 void flipper_bridge_publish_fox_fast(uint64_t now_ms)
 {
-    if (!s_ready) return;
+    if (!s_ready && !s_usb_stream) return;
     foxhunt_state_t fx;
     cam_foxhunt_get_fox(&fx, now_ms);
     if (!fx.active) return;
@@ -271,6 +305,6 @@ void flipper_bridge_publish_fox_fast(uint64_t now_ms)
         fx.target_mac[0], fx.target_mac[1], fx.target_mac[2],
         fx.target_mac[3], fx.target_mac[4], fx.target_mac[5]);
     if (n > 0) {
-        uart_write_bytes(UART_NUM_0, frame, (size_t)n);
+        bridge_emit(frame, (size_t)n);
     }
 }

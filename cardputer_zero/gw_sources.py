@@ -109,6 +109,11 @@ class GhostBoardLink:
         self._running = False
         if self._ser:
             try:
+                self._ser.write(b"CMD:BRIDGE:OFF\n")
+                self._ser.flush()
+            except Exception:
+                pass
+            try:
                 self._ser.close()
             except Exception:
                 pass
@@ -134,13 +139,29 @@ class GhostBoardLink:
                     if not self._running:
                         return
                     try:
-                        ser = serial.Serial(p, 115200, timeout=0.25)
-                        # Sniff briefly for GhostWatch $SS/$ED/$EX or CLI banner
+                        ser = serial.Serial(
+                            p, 115200, timeout=0.25, rtscts=False, dsrdtr=False
+                        )
+                        # Enable USB-C companion telemetry bridge (harmless on UART0)
+                        try:
+                            ser.write(b"\nCMD:BRIDGE:ON\n")
+                            ser.flush()
+                        except Exception:
+                            pass
+                        # Sniff briefly for GhostWatch $SS/$ED/$EX frames
                         t0 = time.monotonic()
+                        re_pinged = False
                         matched = False
-                        while time.monotonic() - t0 < 1.6 and self._running:
+                        while time.monotonic() - t0 < 2.2 and self._running:
+                            if not re_pinged and (time.monotonic() - t0) >= 0.8:
+                                re_pinged = True
+                                try:
+                                    ser.write(b"CMD:BRIDGE:ON\n")
+                                    ser.flush()
+                                except Exception:
+                                    pass
                             raw = ser.readline().decode("utf-8", "ignore").strip()
-                            if any(tag in raw for tag in ("$SS,", "$ED,", "$EX,", "[GHOSTWATCH]")):
+                            if any(tag in raw for tag in ("$SS,", "$ED,", "$EX,", "$FX,")):
                                 matched = True
                                 self._parse_line(raw)
                                 break
