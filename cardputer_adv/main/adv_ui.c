@@ -5,6 +5,7 @@
 #include <string.h>
 #include "adv_c6_link.h"
 #include "adv_display.h"
+#include "adv_splash_art.h"
 
 /* High-Contrast Dark Tactical Palette tuned for 1.14" ST7789V2 IPS */
 #define COL_BG       adv_rgb(6, 10, 18)
@@ -64,67 +65,194 @@ static void clip_copy(char *dst, size_t dst_sz, const char *src, size_t max_char
     }
 }
 
-/* ── Boot Splash Screen (Animated Tactical Radar + Shield Emblem) ──────────── */
+/* Fast deterministic PRNG for crisp cyberpunk glitch slices & snow */
+static uint32_t s_rng = 0x51A5C0DEu;
+static inline uint32_t glitch_rand(void)
+{
+    uint32_t x = s_rng;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    s_rng = x;
+    return x;
+}
+
+static inline uint16_t bswap16(uint16_t v)
+{
+    return (uint16_t)((v >> 8) | (v << 8));
+}
+
+/* Blit 104x104 RGB565 sprite (with optional morph partner, slice tear, RGB chromatic split & scanlines) */
+static void blit_glitch_sprite(
+    const uint16_t *spr_a,
+    const uint16_t *spr_b,
+    int mix_b_pct,      /* 0 = 100% A, 100 = 100% B */
+    int ox,
+    int oy,
+    int tear_amp,       /* max horizontal slice tear in px */
+    int chroma_px,      /* RGB channel split in px */
+    bool scanlines)
+{
+    const int S = ADV_SPR_SIZE;
+    int band_y = 0;
+    int band_h = 4;
+    int band_dx = 0;
+    const uint16_t *band_src = spr_a;
+
+    for (int y = 0; y < S; y++) {
+        if (y >= band_y) {
+            band_h = 2 + (int)(glitch_rand() % 7);
+            band_y = y + band_h;
+            if (tear_amp > 0 && (glitch_rand() % 100) < 58) {
+                band_dx = (int)(glitch_rand() % (uint32_t)(tear_amp * 2 + 1)) - tear_amp;
+            } else {
+                band_dx = 0;
+            }
+            if (spr_b && mix_b_pct > 0) {
+                band_src = ((int)(glitch_rand() % 100) < mix_b_pct) ? spr_b : spr_a;
+            } else {
+                band_src = spr_a;
+            }
+        }
+
+        int dy = oy + y;
+        if (dy < 0 || dy >= ADV_LCD_H) continue;
+        bool dim_line = scanlines && ((dy & 1) == 1);
+        const uint16_t *row = &band_src[y * S];
+
+        for (int x = 0; x < S; x++) {
+            int dx = ox + x + band_dx;
+            if (dx < 0 || dx >= ADV_LCD_W) continue;
+
+            uint16_t c;
+            if (chroma_px > 0) {
+                int xr = x - chroma_px;
+                int xb = x + chroma_px;
+                uint16_t cr = (xr >= 0 && xr < S) ? row[xr] : 0;
+                uint16_t cg = row[x];
+                uint16_t cb = (xb >= 0 && xb < S) ? row[xb] : 0;
+                c = (uint16_t)((cr & 0xF800u) | (cg & 0x07E0u) | (cb & 0x001Fu));
+            } else {
+                c = row[x];
+            }
+
+            if (dim_line) {
+                /* Subtle CRT scanline darkening (~75% brightness) */
+                uint16_t r = (uint16_t)(((c >> 11) * 3u) >> 2);
+                uint16_t g = (uint16_t)((((c >> 5) & 0x3Fu) * 3u) >> 2);
+                uint16_t b = (uint16_t)(((c & 0x1Fu) * 3u) >> 2);
+                c = (uint16_t)((r << 11) | (g << 5) | b);
+            }
+            adv_display_pixel(dx, dy, bswap16(c));
+        }
+    }
+}
+
+/* Glitch-decode text: reveals characters left-to-right with cyberpunk scramble */
+static void draw_glitch_word(int x, int y, const char *target, int reveal_chars, uint16_t col, int scale)
+{
+    static const char glyph[] = "#$%@01X7*+";
+    char buf[16];
+    int n = (int)strlen(target);
+    if (n > 15) n = 15;
+    for (int i = 0; i < n; i++) {
+        if (i < reveal_chars) {
+            buf[i] = target[i];
+        } else if (i == reveal_chars) {
+            buf[i] = glyph[glitch_rand() % (sizeof(glyph) - 1)];
+        } else {
+            buf[i] = ' ';
+        }
+    }
+    buf[n] = '\0';
+    adv_display_text_bold(x, y, buf, col, scale);
+}
+
+/* ── Cyberpunk Glitch Boot Splash: Rabbit-Labs -> Anubis -> GhostWatch ─────── */
 void adv_ui_splash(int frame, int total_frames)
 {
+    s_rng = 0x9E3779B9u ^ (uint32_t)(frame * 2654435761u);
     adv_display_clear(COL_BG);
-    adv_display_rrect(2, 2, ADV_LCD_W - 4, ADV_LCD_H - 4, COL_BORDER);
 
-    /* Left animated radar scope */
-    const int cx = 52, cy = 62, R = 38;
-    adv_display_fill_circle(cx, cy, R, COL_PANEL);
-    adv_display_circle(cx, cy, R, COL_CYAN);
-    adv_display_circle(cx, cy, 26, COL_BORDER);
-    adv_display_circle(cx, cy, 14, COL_DIM_BAR);
-    adv_display_hline(cx - R, cy, R * 2, COL_DIM_BAR);
-    adv_display_vline(cx, cy - R, R * 2, COL_DIM_BAR);
+    /* Subtle CRT border & ambient glitch scanbars */
+    adv_display_rrect(1, 1, ADV_LCD_W - 2, ADV_LCD_H - 2, COL_DIM_BAR);
 
-    /* Rotating radar sweep arm + trail */
-    float deg = -75.0f + (float)frame * (360.0f / (float)(total_frames > 0 ? total_frames : 24));
-    for (int t = 3; t >= 0; t--) {
-        float a = (deg - (float)(t * 8)) * 0.01745329f;
-        int ex = cx + (int)((float)(R - 1) * cosf(a));
-        int ey = cy + (int)((float)(R - 1) * sinf(a));
-        uint16_t scol = (t == 0) ? COL_WHITE : (t == 1 ? COL_CYAN : COL_FILL_C);
-        adv_display_line(cx, cy, ex, ey, scol);
+    const int cx = (ADV_LCD_W - ADV_SPR_SIZE) / 2; /* 68 */
+
+    if (frame < 18) {
+        /* Beat 1: CRT snap-on -> Rabbit-Labs mark */
+        int chroma = (frame < 6) ? (7 - frame) : ((frame == 15) ? 3 : 0);
+        int tear   = (frame < 5) ? (12 - frame * 2) : ((frame == 15) ? 5 : 0);
+        blit_glitch_sprite(s_spr_rabbit, NULL, 0, cx, 8, tear, chroma, frame < 14);
+        if (frame >= 4) {
+            adv_display_text_bold(64, 117, "RABBIT-LABS", COL_CYAN, 1);
+        }
+    } else if (frame < 36) {
+        /* Beat 2: Frantic Glitch Morph (Rabbit-Labs <-> Anubis Darkwatch) */
+        int p = ((frame - 18) * 100) / 18; /* 0..100 */
+        int amp = (p < 50) ? (4 + p / 4) : (4 + (100 - p) / 4);
+        int chroma = 4 + (int)(glitch_rand() % 5);
+        blit_glitch_sprite(s_spr_rabbit, s_spr_anubis, p, cx, 8, amp, chroma, true);
+        /* Horizontal neon glitch bars */
+        for (int b = 0; b < 5; b++) {
+            int gy = 10 + (int)(glitch_rand() % 108);
+            int gw = 24 + (int)(glitch_rand() % 110);
+            int gx = (int)(glitch_rand() % (uint32_t)(ADV_LCD_W - gw));
+            uint16_t gc = (b & 1) ? COL_RED : COL_CYAN;
+            adv_display_hline(gx, gy, gw, gc);
+        }
+        adv_display_text_bold(56, 117, (frame & 1) ? "// SIGNAL MORPH" : "// SYNCING RF..", COL_RED, 1);
+    } else if (frame < 48) {
+        /* Beat 3: Clean lock onto Anubis Darkwatch logo, then micro-jitter */
+        int jitter = (frame >= 45) ? (frame - 44) * 3 : 0;
+        int chroma = (frame == 36) ? 3 : ((frame >= 45) ? 4 : 0);
+        blit_glitch_sprite(s_spr_anubis, NULL, 0, cx, 8, jitter, chroma, frame >= 45);
+        adv_display_text_bold(52, 117, "ANUBIS DARKWATCH", COL_RED, 1);
+    } else if (frame < 64) {
+        /* Beat 4: Glitch Tear Anubis -> GhostWatch Phantom & slide left */
+        int k = frame - 48; /* 0..15 */
+        int p = (k * 100) / 15;
+        int ox = cx - ((cx - 10) * k) / 15; /* smoothly slides 68 -> 10 */
+        const uint16_t *src_a = (k == 5 || k == 10) ? s_spr_rabbit : s_spr_anubis;
+        int tear = 14 - (k / 2);
+        int chroma = (k < 13) ? (5 - k / 4) : 2;
+        blit_glitch_sprite(src_a, s_spr_ghost, p, ox, 10, tear, chroma, true);
+        for (int b = 0; b < 6; b++) {
+            int gy = 8 + (int)(glitch_rand() % 112);
+            int gw = 20 + (int)(glitch_rand() % 90);
+            int gx = (int)(glitch_rand() % (uint32_t)(ADV_LCD_W - gw));
+            uint16_t gc = (b % 3 == 0) ? COL_EMERALD : ((b % 3 == 1) ? COL_CYAN : COL_RED);
+            adv_display_hline(gx, gy, gw, gc);
+        }
+    } else {
+        /* Beat 5: Clean GhostWatch Phantom lock + ethereal float + glitch-decode title */
+        int k = frame - 64; /* 0..25 */
+        int bob = (int)lroundf(sinf((float)k * 0.35f) * 2.0f);
+        int micro_glitch = (k == 1 || k == 14) ? 2 : 0;
+        blit_glitch_sprite(s_spr_ghost, NULL, 0, 10, 11 + bob, micro_glitch, micro_glitch, false);
+
+        int rev1 = (k / 2) + 1;
+        int rev2 = (k >= 6) ? ((k - 6) / 2) + 1 : 0;
+        draw_glitch_word(122, 22, "GHOST", rev1, COL_CYAN, 2);
+        draw_glitch_word(122, 42, "WATCH", rev2, COL_WHITE, 2);
+
+        if (k >= 10) {
+            adv_display_pill_bold(122, 65, "v3.0", COL_BG, COL_EMERALD, 4, 12);
+            adv_display_text_bold(160, 67, "SENTINEL", COL_AMBER, 1);
+        }
+        if (k >= 14) {
+            adv_display_text_bold(122, 84, "RF/GNSS SHIELD", COL_TEXT, 1);
+            adv_display_text(122, 97, "CARDPUTER-ADV", COL_MUTED, 1);
+        }
+
+        /* Subtle bottom progress sweep */
+        const int bx = 12, by = 122, bw = 216, bh = 6;
+        adv_display_fill_rrect(bx, by, bw, bh, COL_PANEL);
+        int pct = ((frame + 1) * 100) / (total_frames > 0 ? total_frames : 1);
+        if (pct > 100) pct = 100;
+        int fw = ((bw - 2) * pct) / 100;
+        if (fw > 2) adv_display_fill_rrect(bx + 1, by + 1, fw, bh - 2, COL_CYAN);
     }
-
-    /* Center tactical shield crest with emerald visor + RF pulse */
-    adv_display_fill_rrect(cx - 14, cy - 13, 29, 25, COL_BG);
-    adv_display_rrect(cx - 14, cy - 13, 29, 25, COL_CYAN);
-    /* Emerald visor eyes */
-    adv_display_fill_rect(cx - 9, cy - 6, 6, 4, COL_EMERALD);
-    adv_display_fill_rect(cx + 4, cy - 6, 6, 4, COL_EMERALD);
-    /* Cyan RF pulse wave */
-    adv_display_hline(cx - 10, cy + 5, 5, COL_CYAN);
-    adv_display_line(cx - 5, cy + 5, cx - 2, cy + 1, COL_CYAN);
-    adv_display_line(cx - 2, cy + 1, cx + 1, cy + 8, COL_CYAN);
-    adv_display_line(cx + 1, cy + 8, cx + 4, cy + 2, COL_CYAN);
-    adv_display_line(cx + 4, cy + 2, cx + 6, cy + 5, COL_CYAN);
-    adv_display_hline(cx + 6, cy + 5, 5, COL_CYAN);
-
-    /* Radar blips */
-    if (frame >= 3)  adv_display_fill_circle(cx + 22, cy - 20, 3, COL_EMERALD);
-    if (frame >= 8)  adv_display_fill_circle(cx - 24, cy - 12, 3, COL_AMBER);
-    if (frame >= 13) adv_display_fill_circle(cx + 23, cy + 18, 3, COL_RED);
-
-    /* Right wordmark & tactical subtitle */
-    adv_display_text_bold(102, 22, "GHOST", COL_CYAN, 2);
-    adv_display_text_bold(102, 41, "WATCH", COL_WHITE, 2);
-    adv_display_pill_bold(102, 62, "v3.0", COL_BG, COL_EMERALD, 4, 12);
-    adv_display_text_bold(140, 64, "SENTINEL", COL_AMBER, 1);
-
-    adv_display_text_bold(102, 81, "RF / GNSS SHIELD", COL_TEXT, 1);
-    adv_display_text(102, 93, "CARDPUTER-ADV", COL_MUTED, 1);
-
-    /* Animated boot progress bar */
-    const int bx = 14, by = 113, bw = 212, bh = 8;
-    adv_display_fill_rrect(bx, by, bw, bh, COL_PANEL);
-    adv_display_rrect(bx, by, bw, bh, COL_BORDER);
-    int pct = ((frame + 1) * 100) / (total_frames > 0 ? total_frames : 1);
-    if (pct > 100) pct = 100;
-    int fw = ((bw - 4) * pct) / 100;
-    if (fw > 2) adv_display_fill_rrect(bx + 2, by + 2, fw, bh - 4, COL_CYAN);
 
     adv_display_flush();
 }

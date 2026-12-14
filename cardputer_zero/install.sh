@@ -18,6 +18,10 @@ sudo install -m 0644 "${SCRIPT_DIR}/ghostwatch_cz.py" "${APP_DIR}/ghostwatch_cz.
 sudo install -m 0644 "${SCRIPT_DIR}/gw_engine.py"     "${APP_DIR}/gw_engine.py"
 sudo install -m 0644 "${SCRIPT_DIR}/gw_sources.py"    "${APP_DIR}/gw_sources.py"
 sudo install -m 0644 "${SCRIPT_DIR}/gw_ui.py"         "${APP_DIR}/gw_ui.py"
+if [[ -d "${SCRIPT_DIR}/assets" ]]; then
+    sudo install -d -m 0755 "${APP_DIR}/assets"
+    sudo install -m 0644 "${SCRIPT_DIR}/assets/"*.png "${APP_DIR}/assets/"
+fi
 
 if [[ -f "${SCRIPT_DIR}/packaging/icon.png" ]]; then
     sudo install -D -m 0644 "${SCRIPT_DIR}/packaging/icon.png" "${ICON_PATH}"

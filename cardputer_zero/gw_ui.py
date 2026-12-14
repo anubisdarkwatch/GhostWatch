@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import math
 import os
+import random
 import struct
+from pathlib import Path
 from typing import List, Optional, Tuple
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 try:
     import numpy as np  # type: ignore
@@ -140,8 +142,125 @@ class GhostWatchUI:
         self.f_sm_b = _load_font(10, bold=True)
         self.f_md = _load_font(12, bold=True)
         self.f_lg = _load_font(16, bold=True)
+        self.f_xl = _load_font(22, bold=True)
         self.f_mono = _load_mono(10, bold=False)
         self.f_mono_b = _load_mono(10, bold=True)
+        self._spr: dict[str, Image.Image] = {}
+        assets_dir = Path(__file__).resolve().parent / "assets"
+        for key in ("rabbit", "anubis", "ghost"):
+            p = assets_dir / f"{key}.png"
+            if p.exists():
+                try:
+                    self._spr[key] = Image.open(p).convert("RGB")
+                except Exception:
+                    pass
+
+    @staticmethod
+    def _glitch_blit(
+        canvas: Image.Image,
+        spr_a: Image.Image,
+        spr_b: Optional[Image.Image],
+        mix_b: float,
+        ox: int,
+        oy: int,
+        tear: int,
+        chroma: int,
+        rng: random.Random,
+    ) -> None:
+        w, h = spr_a.size
+        src = spr_a.copy()
+        if spr_b is not None and mix_b > 0.0:
+            y = 0
+            while y < h:
+                bh = rng.randint(3, 9)
+                if rng.random() < mix_b:
+                    strip = spr_b.crop((0, y, w, min(h, y + bh)))
+                    src.paste(strip, (0, y))
+                y += bh
+        if chroma > 0:
+            r, g, b = src.split()
+            r = ImageChops.offset(r, -chroma, 0)
+            b = ImageChops.offset(b, chroma, 0)
+            src = Image.merge("RGB", (r, g, b))
+        if tear > 0:
+            y = 0
+            while y < h:
+                bh = rng.randint(3, 10)
+                dx = rng.randint(-tear, tear) if rng.random() < 0.6 else 0
+                strip = src.crop((0, y, w, min(h, y + bh)))
+                canvas.paste(strip, (ox + dx, oy + y))
+                y += bh
+        else:
+            canvas.paste(src, (ox, oy))
+
+    def render_splash(self, frame: int, total_frames: int = 56) -> Image.Image:
+        """Render cyberpunk glitch splash: Rabbit-Labs -> Anubis Darkwatch -> GhostWatch."""
+        rng = random.Random(0x51A50000 + frame * 7919)
+        img = Image.new("RGB", (W, H), (6, 10, 18))
+        d = ImageDraw.Draw(img)
+        d.rounded_rectangle([2, 2, W - 3, H - 3], radius=5, outline=(26, 40, 62))
+
+        spr_r = self._spr.get("rabbit")
+        spr_a = self._spr.get("anubis")
+        spr_g = self._spr.get("ghost")
+        cx = (W - 128) // 2
+
+        if frame < 12 and spr_r:
+            chroma = max(0, 6 - frame) if frame < 6 else (3 if frame == 10 else 0)
+            tear = max(0, 12 - frame * 2) if frame < 5 else (5 if frame == 10 else 0)
+            self._glitch_blit(img, spr_r, None, 0.0, cx, 10, tear, chroma, rng)
+            if frame >= 3:
+                d.text((112, 144), "RABBIT-LABS", fill=CYAN, font=self.f_md)
+        elif frame < 24 and spr_r and spr_a:
+            p = (frame - 12) / 12.0
+            amp = int(5 + (0.5 - abs(p - 0.5)) * 24)
+            self._glitch_blit(img, spr_r, spr_a, p, cx, 10, amp, rng.randint(4, 9), rng)
+            for b in range(6):
+                gy = rng.randint(10, 142)
+                gw = rng.randint(30, 150)
+                gx = rng.randint(6, W - gw - 6)
+                d.line([gx, gy, gx + gw, gy], fill=RED if (b & 1) else CYAN, width=2)
+            d.text((100, 144), "// SIGNAL MORPH" if (frame & 1) else "// SYNCING RF..", fill=RED, font=self.f_mono_b)
+        elif frame < 32 and spr_a:
+            jit = (frame - 28) * 3 if frame >= 29 else 0
+            chr_px = 3 if frame == 24 else (4 if frame >= 29 else 0)
+            self._glitch_blit(img, spr_a, None, 0.0, cx, 10, jit, chr_px, rng)
+            d.text((92, 144), "ANUBIS DARKWATCH", fill=RED, font=self.f_md)
+        elif frame < 42 and spr_a and spr_g:
+            k = frame - 32
+            p = k / 10.0
+            ox = int(cx - (cx - 14) * p)
+            src_a = spr_r if (k in (3, 7) and spr_r) else spr_a
+            self._glitch_blit(img, src_a, spr_g, p, ox, 14, max(2, 14 - k), max(2, 6 - k // 2), rng)
+            for b in range(7):
+                gy = rng.randint(10, 148)
+                gw = rng.randint(25, 130)
+                gx = rng.randint(6, W - gw - 6)
+                d.line([gx, gy, gx + gw, gy], fill=(EMERALD, CYAN, RED)[b % 3], width=2)
+        else:
+            k = max(0, frame - 42)
+            bob = int(round(math.sin(k * 0.45) * 2.5))
+            mg = 3 if k in (0, 8) else 0
+            if spr_g:
+                self._glitch_blit(img, spr_g, None, 0.0, 14, 14 + bob, mg, mg, rng)
+            glyphs = "#$%@01X7*+"
+            w1 = "".join(ch if i <= k else (rng.choice(glyphs) if i == k + 1 else "") for i, ch in enumerate("GHOST"))
+            w2 = "".join(ch if i <= k - 3 else (rng.choice(glyphs) if i == k - 2 else "") for i, ch in enumerate("WATCH"))
+            d.text((156, 26), w1, fill=CYAN, font=self.f_xl)
+            d.text((156, 52), w2, fill=WHITE, font=self.f_xl)
+            if k >= 4:
+                self._pill(d, 156, 84, "v3.0", BG, EMERALD, self.f_sm_b, pad_x=6, h=15)
+                d.text((198, 86), "SENTINEL", fill=AMBER, font=self.f_sm_b)
+            if k >= 7:
+                d.text((156, 108), "RF / GNSS SHIELD", fill=TEXT, font=self.f_sm_b)
+                d.text((156, 124), "CARDPUTER ZERO", fill=MUTED, font=self.f_xs)
+            pct = min(100, int(((frame + 1) * 100) / max(1, total_frames)))
+            d.rounded_rectangle([14, 154, W - 14, 161], radius=3, fill=PANEL)
+            fw = int(((W - 30) * pct) / 100)
+            if fw > 2:
+                d.rounded_rectangle([15, 155, 15 + fw, 160], radius=2, fill=CYAN)
+
+        return img
 
     @staticmethod
     def _clip(text: str, max_chars: int) -> str:

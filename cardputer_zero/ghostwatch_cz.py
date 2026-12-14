@@ -584,16 +584,24 @@ def run_preview() -> None:
 
     root.bind("<Key>", on_key)
     photo_ref = [None]
+    splash_f = [0]
+    splash_total = 56
 
     def loop():
         if not app.running:
             root.destroy()
             return
         app.tick()
-        img = app.render_frame().resize((W * 2, H * 2))
+        if splash_f[0] < splash_total:
+            img = app.ui.render_splash(splash_f[0], splash_total).resize((W * 2, H * 2))
+            splash_f[0] += 1
+            delay_ms = 55
+        else:
+            img = app.render_frame().resize((W * 2, H * 2))
+            delay_ms = 100
         photo_ref[0] = ImageTk.PhotoImage(img)
         lbl.configure(image=photo_ref[0])
-        root.after(100, loop)
+        root.after(delay_ms, loop)
 
     try:
         loop()
@@ -621,6 +629,14 @@ def run_framebuffer() -> None:
 
     app.start_sources()
     try:
+        # Cyberpunk glitch boot splash (~3.1s, any key skips straight to HUD)
+        splash_total = 56
+        for f in range(splash_total):
+            if not app.running or kb.poll_actions():
+                break
+            fb.push(app.ui.render_splash(f, splash_total))
+            time.sleep(0.055)
+
         while app.running:
             for act in kb.poll_actions():
                 app.handle_action(act)
