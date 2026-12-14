@@ -508,7 +508,50 @@
             <strong>2. Bootloader tip:</strong> If flashing doesn't auto-reset, hold <code>BOOT</code> while plugging in USB-C, release <code>BOOT</code>, then click <strong>Flash</strong>.
           </div>
           <div>
-            <strong>3. Power-cycle after flash:</strong> Unplug USB-C, seat on Flipper Zero, and launch <code>Apps &rarr; GPIO &rarr; GhostWatch</code> (5V auto-enables!).
+            <strong>3. Power-cycle after flash:</strong> Unplug USB-C, seat on Flipper Zero, Cardputer Zero, or Cardputer-Adv EXT adapter, and launch <code>GhostWatch</code>!
+          </div>
+        </div>
+      </div>
+
+      <div id="flasher-adv" class="flasher-card">
+        <div class="flasher-top">
+          <div>
+            <h2>1-Click Browser Flasher — Cardputer-Adv (ESP32-S3)</h2>
+            <p>Hybrid <strong>GhostWatch</strong> for <strong>M5Stack Cardputer-Adv</strong>: works standalone (Wi-Fi recon, camera OUI, RF zones, speaker/headphone Geiger Foxhunt, 5 sims) and auto-detects your <strong>C6 Board</strong> on the 14-pin EXT adapter!</p>
+          </div>
+          <span class="pill green mono">ESP32-S3 · 8MB DIO · 240x135</span>
+        </div>
+
+        <div class="flash-actions">
+          <esp-web-install-button manifest="manifest-cardputer-adv.json">
+            <button slot="activate" class="btn-primary">
+              &#9889; Flash Cardputer-Adv v3.0
+            </button>
+            <span slot="unsupported" class="unsupported-box">
+              Open in desktop <strong>Chrome</strong>, <strong>Edge</strong>, or <strong>Opera</strong>, or download the M5Launcher / merged binary below.
+            </span>
+            <span slot="not-allowed" class="unsupported-box">
+              WebSerial requires HTTPS (or localhost).
+            </span>
+          </esp-web-install-button>
+
+          <a class="btn-sec" href="firmware/ghostwatch-cardputer-adv.bin" download="ghostwatch-cardputer-adv.bin">
+            &#128190; M5Launcher App (.bin)
+          </a>
+          <a class="btn-sec" href="firmware/ghostwatch-cardputer-adv-merged.bin" download="ghostwatch-cardputer-adv-merged.bin">
+            &#128230; Merged .bin (0x0)
+          </a>
+        </div>
+
+        <div class="flash-notes">
+          <div>
+            <strong>1. Enter bootloader:</strong> Hold <code>G0</code> while flipping the power switch ON (or plugging USB-C), then click <strong>Flash</strong>.
+          </div>
+          <div>
+            <strong>2. M5Launcher option:</strong> Copy <code>ghostwatch-cardputer-adv.bin</code> to your microSD and launch it straight from M5Launcher.
+          </div>
+          <div>
+            <strong>3. C6 Board EXT adapter:</strong> Auto-probes <code>GPIO 13/15</code> (both polarities) and Grove <code>GPIO 2/1</code> @ 115200 — press <code>U</code> to cycle UART presets manually.
           </div>
         </div>
       </div>

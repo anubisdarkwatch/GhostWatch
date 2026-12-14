@@ -1,0 +1,24 @@
+idf_component_register(
+    SRCS
+        "main.c"
+        "adv_display.c"
+        "adv_keyboard.c"
+        "adv_audio.c"
+        "adv_c6_link.c"
+        "adv_standalone.c"
+        "adv_ui.c"
+    INCLUDE_DIRS "."
+    REQUIRES
+        driver
+        esp_lcd
+        esp_wifi
+        esp_netif
+        esp_event
+        esp_timer
+        nvs_flash
+        esp_driver_i2c
+        esp_driver_i2s
+        esp_driver_uart
+        esp_driver_spi
+        esp_driver_gpio
+)

@@ -3,6 +3,7 @@ build/
 *.bin
 !docs/firmware/*.bin
 sdkconfig.old
+cardputer_adv/sdkconfig
 managed_components/
 
 # Flipper app local venv & build output
