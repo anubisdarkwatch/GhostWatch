@@ -220,8 +220,18 @@ void app_main(void)
     ESP_ERROR_CHECK(adv_display_init());
     adv_keyboard_init();
     adv_audio_init();
+
+    /* Start background Wi-Fi scanner & C6 UART probe while animated boot splash plays */
     adv_standalone_init(&s_state);
     adv_c6_link_init(&s_state, s_mtx);
+
+    /* Animated 2.2s GhostWatch radar boot splash (any key skips straight to HUD) */
+    const int splash_frames = 24;
+    for (int f = 0; f < splash_frames; f++) {
+        adv_ui_splash(f, splash_frames);
+        if (adv_keyboard_poll() != ADV_ACT_NONE) break;
+        vTaskDelay(pdMS_TO_TICKS(85));
+    }
 
     set_toast("GhostWatch Ready - Probing C6 UART...", 3000);
 

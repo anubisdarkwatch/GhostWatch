@@ -325,6 +325,32 @@ void adv_display_text(int x, int y, const char *s, uint16_t fg, int scale)
     }
 }
 
+void adv_display_text_bold(int x, int y, const char *s, uint16_t fg, int scale)
+{
+    if (!s || scale <= 0) return;
+    /* Bold crisp double-strike with +1px advance for high legibility on 1.14" IPS */
+    int cx = x;
+    while (*s) {
+        unsigned char c = (unsigned char)*s++;
+        if (c < 32 || c > 126) c = '?';
+        const uint8_t *col = s_font5x7[c - 32];
+        for (int i = 0; i < 5; i++) {
+            uint8_t bits = col[i];
+            for (int j = 0; j < 7; j++) {
+                if (bits & (1U << j)) {
+                    if (scale == 1) {
+                        adv_display_pixel(cx + i, y + j, fg);
+                        adv_display_pixel(cx + i + 1, y + j, fg);
+                    } else {
+                        adv_display_fill_rect(cx + i * scale, y + j * scale, scale + 1, scale, fg);
+                    }
+                }
+            }
+        }
+        cx += (6 * scale) + (scale == 1 ? 1 : 0);
+    }
+}
+
 int adv_display_pill(int x, int y, const char *s, uint16_t fg, uint16_t bg, int pad_x, int h)
 {
     int tw = adv_display_text_w(s, 1);
@@ -332,6 +358,17 @@ int adv_display_pill(int x, int y, const char *s, uint16_t fg, uint16_t bg, int 
     adv_display_fill_rrect(x, y, w, h, bg);
     int ty = y + (h - 7) / 2;
     adv_display_text(x + pad_x, ty, s, fg, 1);
+    return w;
+}
+
+int adv_display_pill_bold(int x, int y, const char *s, uint16_t fg, uint16_t bg, int pad_x, int h)
+{
+    int len = s ? (int)strlen(s) : 0;
+    int tw = len > 0 ? (len * 7 - 1) : 0;
+    int w = tw + pad_x * 2;
+    adv_display_fill_rrect(x, y, w, h, bg);
+    int ty = y + (h - 7) / 2;
+    adv_display_text_bold(x + pad_x, ty, s, fg, 1);
     return w;
 }
 

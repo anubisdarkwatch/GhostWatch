@@ -31,8 +31,10 @@ void adv_display_rrect(int x, int y, int w, int h, uint16_t color);
 void adv_display_circle(int cx, int cy, int r, uint16_t color);
 void adv_display_fill_circle(int cx, int cy, int r, uint16_t color);
 void adv_display_text(int x, int y, const char *s, uint16_t fg, int scale);
+void adv_display_text_bold(int x, int y, const char *s, uint16_t fg, int scale);
 int  adv_display_text_w(const char *s, int scale);
 int  adv_display_pill(int x, int y, const char *s, uint16_t fg, uint16_t bg, int pad_x, int h);
+int  adv_display_pill_bold(int x, int y, const char *s, uint16_t fg, uint16_t bg, int pad_x, int h);
 void adv_display_flush(void);
 
 #ifdef __cplusplus
