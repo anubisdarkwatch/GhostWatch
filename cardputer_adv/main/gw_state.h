@@ -110,6 +110,14 @@ typedef struct {
     uint8_t csi_corr;
     bool csi_s3_active;   /* true when native ESP32-S3 hardware CSI is running */
     uint8_t csi_s3_ch;
+    uint8_t csi_view;     /* 0=GRAPH, 1=SCOPE (4-path radar), 2=VITALS (breathing) */
+    uint8_t csi_path_sc[4];
+    int8_t  csi_path_rssi[4];
+    uint16_t csi_path_id[4];
+    uint8_t csi_vit_bpm;
+    uint8_t csi_vit_conf;
+    uint8_t csi_vit_wave[48];
+    uint8_t csi_vit_wave_len;
     uint8_t sentry_state; /* 0=disarmed, 1..5=arming, 10=armed, 11=BREACH */
     uint16_t breach_cnt;
     uint8_t breach_log_cnt;
@@ -137,11 +145,14 @@ typedef struct {
     gw_drone_t drone_top;
     uint8_t shadow_cnt;
 
-    /* Controls */
+    /* Controls & OPSEC */
     char sim_mode[12];
     bool ap_on;
     char led_mode[10];
     bool geiger_audio;
+    bool privacy_mode;    /* Masks MACs (AA:BB:CC:XX:XX:XX) & clips SSIDs for filming */
+    bool watch_hit;       /* True when a watchlisted MAC is currently in range */
+    char watch_hit_label[20];
     uint32_t uptime_s;
 } gw_state_t;
 

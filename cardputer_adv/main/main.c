@@ -5,6 +5,7 @@
 #include "adv_csi.h"
 #include "adv_display.h"
 #include "adv_keyboard.h"
+#include "adv_opsec.h"
 #include "adv_standalone.h"
 #include "adv_ui.h"
 #include "adv_vault.h"
@@ -227,6 +228,61 @@ static void handle_uart_cycle(gw_state_t *st)
     set_toast(msg, 2200);
 }
 
+static void run_pin_modal(bool lock_boot, bool duress_setup, gw_state_t *st)
+{
+    char pin[5] = {0};
+    int len = 0;
+    char err[36] = "";
+    const char *title = lock_boot ? "GHOSTWATCH LOCKED"
+                      : (duress_setup ? "SET DURESS PIN" : "SET SECURITY PIN");
+    const char *sub   = lock_boot ? "Enter 4-digit PIN:"
+                      : (duress_setup ? "Silent wipe PIN (4 digits):" : "Boot unlock PIN (4 digits):");
+
+    while (1) {
+        adv_ui_pin_screen(title, sub, len, err, duress_setup);
+        char ch = adv_keyboard_poll_char();
+        if (ch >= '0' && ch <= '9') {
+            err[0] = '\0';
+            if (len < 4) {
+                pin[len++] = ch;
+                pin[len] = '\0';
+            }
+            if (len == 4) {
+                if (lock_boot) {
+                    opsec_pin_result_t r = adv_opsec_check_pin(pin);
+                    if (r == OPSEC_PIN_OK) {
+                        return;
+                    } else if (r == OPSEC_PIN_DURESS || r == OPSEC_PIN_AUTOWIPE) {
+                        /* Silent wipe: reload empty zones & clear volatile logs seamlessly */
+                        adv_standalone_reload_zones(st);
+                        adv_vault_clear_ids();
+                        return;
+                    } else {
+                        snprintf(err, sizeof(err), "Wrong PIN (%u/10)", adv_opsec_wrong_count());
+                        len = 0;
+                        pin[0] = '\0';
+                    }
+                } else {
+                    if (duress_setup) {
+                        adv_opsec_set_duress(pin);
+                        set_toast("Duress PIN ARMED (silent wipe)", 2600);
+                    } else {
+                        adv_opsec_set_pin(pin);
+                        set_toast("Boot Security PIN ENABLED", 2600);
+                    }
+                    return;
+                }
+            }
+        } else if (ch == '\b' && len > 0) {
+            pin[--len] = '\0';
+        } else if (ch == '`' && !lock_boot) {
+            set_toast("PIN setup cancelled", 1600);
+            return;
+        }
+        vTaskDelay(pdMS_TO_TICKS(35));
+    }
+}
+
 static void handle_action(adv_action_t act)
 {
     if (act == ADV_ACT_NONE) return;
@@ -243,6 +299,21 @@ static void handle_action(adv_action_t act)
     if (act == ADV_ACT_MUTE) {
         st->geiger_audio = !st->geiger_audio;
         set_toast(st->geiger_audio ? "Geiger speaker: ON" : "Geiger speaker: MUTED", 2000);
+    } else if (act == ADV_ACT_PRIVACY) {
+        st->privacy_mode = !st->privacy_mode;
+        set_toast(st->privacy_mode ? "Privacy Mode: MAC/SSID MASKED" : "Privacy Mode: OFF", 2200);
+    } else if (act == ADV_ACT_VIEW && s_page == 3) {
+        st->csi_view = (uint8_t)((st->csi_view + 1U) % 3U);
+        static const char *vn[3] = {"CSI View: GRAPH", "CSI View: 4-Path SCOPE", "CSI View: VITALS (Exp)"};
+        set_toast(vn[st->csi_view], 2200);
+    } else if (act == ADV_ACT_WATCH && s_page == 4 && st->emitter_cnt > 0) {
+        if (s_fox_cursor >= st->emitter_cnt) s_fox_cursor = 0;
+        bool on = adv_opsec_toggle_watch(st->emitters[s_fox_cursor].mac);
+        set_toast(on ? "Added to WATCH list!" : "Removed from WATCH list", 2000);
+    } else if (act == ADV_ACT_IGNORE && s_page == 4 && st->emitter_cnt > 0) {
+        if (s_fox_cursor >= st->emitter_cnt) s_fox_cursor = 0;
+        bool on = adv_opsec_toggle_ignore(st->emitters[s_fox_cursor].mac);
+        set_toast(on ? "Added to IGNORE list" : "Removed from IGNORE list", 2000);
     } else if (act == ADV_ACT_SIM) {
         handle_sim_cycle(st);
     } else if (act == ADV_ACT_ZONE) {
@@ -313,8 +384,26 @@ static void handle_action(adv_action_t act)
                     st->geiger_audio = !st->geiger_audio;
                     set_toast(st->geiger_audio ? "Geiger speaker: ON" : "Geiger speaker: MUTED", 2000);
                     break;
-                case 4: handle_uart_cycle(st); break;
+                case 4:
+                    st->privacy_mode = !st->privacy_mode;
+                    set_toast(st->privacy_mode ? "Privacy Mode: MASKED" : "Privacy Mode: OFF", 2200);
+                    break;
                 case 5:
+                    if (adv_opsec_pin_enabled()) {
+                        adv_opsec_clear_pins();
+                        set_toast("Security & Duress PINs cleared", 2200);
+                    } else {
+                        xSemaphoreGive(s_mtx);
+                        run_pin_modal(false, false, st);
+                        return;
+                    }
+                    break;
+                case 6:
+                    xSemaphoreGive(s_mtx);
+                    run_pin_modal(false, true, st);
+                    return;
+                case 7: handle_uart_cycle(st); break;
+                case 8:
                     if (st->c6_connected) {
                         st->ap_on = !st->ap_on;
                         adv_c6_link_send_cmd(st->ap_on ? "CMD:AP:on" : "CMD:AP:off");
@@ -323,7 +412,7 @@ static void handle_action(adv_action_t act)
                         set_toast("Attach C6 Board for SoftAP", 2000);
                     }
                     break;
-                case 6:
+                case 9:
                     if (st->c6_connected) {
                         const char *nxt = (strcmp(st->led_mode, "normal") == 0) ? "stealth"
                                         : (strcmp(st->led_mode, "stealth") == 0) ? "bright" : "normal";
@@ -338,7 +427,7 @@ static void handle_action(adv_action_t act)
                         set_toast("Attach C6 Board for LEDs", 2000);
                     }
                     break;
-                case 7:
+                case 10:
                     if (st->c6_connected) adv_c6_link_send_cmd("CMD:REBASE");
                     adv_standalone_reset_baseline();
                     set_toast("RF/GNSS baseline reset", 2000);
@@ -366,7 +455,8 @@ void app_main(void)
     adv_keyboard_init();
     adv_audio_init();
 
-    /* Start background Wi-Fi scanner, native S3 CSI engine, & C6 UART probe while boot splash plays */
+    /* Start OPSEC store, Wi-Fi scanner, native S3 CSI engine, & C6 UART probe while boot splash plays */
+    adv_opsec_init();
     adv_standalone_init(&s_state);
     adv_csi_init();
     adv_c6_link_init(&s_state, s_mtx);
@@ -377,6 +467,10 @@ void app_main(void)
         adv_ui_splash(f, splash_frames);
         if (adv_keyboard_poll() != ADV_ACT_NONE) break;
         vTaskDelay(pdMS_TO_TICKS(34));
+    }
+
+    if (adv_opsec_pin_enabled()) {
+        run_pin_modal(true, false, &s_state);
     }
 
     set_toast("GhostWatch Ready - Probing C6 UART...", 3000);

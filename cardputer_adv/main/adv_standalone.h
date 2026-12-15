@@ -26,6 +26,7 @@ uint8_t adv_standalone_best_channel(void);
 void adv_standalone_clear_breaches(gw_state_t *st);
 void adv_standalone_recal_motion(void);
 void adv_standalone_reset_baseline(void);
+void adv_standalone_reload_zones(gw_state_t *st);
 
 #ifdef __cplusplus
 }

@@ -8,6 +8,7 @@
  */
 #include "adv_csi.h"
 
+#include <math.h>
 #include <string.h>
 #include "esp_attr.h"
 #include "esp_log.h"
@@ -74,6 +75,149 @@ static adv_csi_snap_t    s_snap;
 static uint8_t           s_motion_votes = 0;
 static uint8_t           s_still_votes = 0;
 static uint32_t          s_last_motion_ms = 0;
+
+/* VITALS breathing-band DSP (20 Hz -> 50 ms frames, 15s = 300-sample autocorrelation ring) */
+#define VIT_RING_LEN  300
+#define VIT_FRAME_MS  50U
+static float    s_vit_ring[VIT_RING_LEN];
+static uint16_t s_vit_head = 0;
+static uint16_t s_vit_count = 0;
+static float    s_vit_acc = 0.0f;
+static uint16_t s_vit_acc_n = 0;
+static uint32_t s_vit_frame_ms = 0;
+static float    s_vit_slow_ema = 0.0f;
+static float    s_vit_lp = 0.0f;
+static bool     s_vit_init = false;
+
+static void vitals_reset_locked(void)
+{
+    memset(s_vit_ring, 0, sizeof(s_vit_ring));
+    s_vit_head = 0;
+    s_vit_count = 0;
+    s_vit_acc = 0.0f;
+    s_vit_acc_n = 0;
+    s_vit_frame_ms = 0;
+    s_vit_slow_ema = 0.0f;
+    s_vit_lp = 0.0f;
+    s_vit_init = false;
+}
+
+static void vitals_ingest_locked(const csi_motion_model_t *m, uint32_t now_ms)
+{
+    if (!m || m->prev_carrier_count < 8) return;
+    /* Weighted contrast across lower vs upper half of normalized subcarriers captures subtle chest multipath shift */
+    uint8_t n = m->prev_carrier_count;
+    float env = 0.0f;
+    for (uint8_t i = 0; i < n; i++) {
+        float w = (i & 1U) ? 1.0f : -0.5f;
+        env += m->prev_norm[i] * w;
+    }
+    env /= (float)n;
+    s_vit_acc += env;
+    s_vit_acc_n++;
+
+    if (s_vit_frame_ms == 0) {
+        s_vit_frame_ms = now_ms;
+        return;
+    }
+    if ((uint32_t)(now_ms - s_vit_frame_ms) >= VIT_FRAME_MS) {
+        s_vit_frame_ms = now_ms - ((now_ms - s_vit_frame_ms) % VIT_FRAME_MS);
+        float sample = (s_vit_acc_n > 0) ? (s_vit_acc / (float)s_vit_acc_n) : s_vit_slow_ema;
+        s_vit_acc = 0.0f;
+        s_vit_acc_n = 0;
+
+        if (!s_vit_init) {
+            s_vit_slow_ema = sample;
+            s_vit_lp = 0.0f;
+            s_vit_init = true;
+        } else {
+            /* High-pass (~5s EMA drift removal) + Low-pass (~0.8 Hz) -> breathing band (0.12..0.55 Hz) */
+            s_vit_slow_ema += (sample - s_vit_slow_ema) * 0.015f;
+            float hp = sample - s_vit_slow_ema;
+            s_vit_lp += (hp - s_vit_lp) * 0.22f;
+        }
+        s_vit_ring[s_vit_head] = s_vit_lp;
+        s_vit_head = (uint16_t)((s_vit_head + 1U) % VIT_RING_LEN);
+        if (s_vit_count < VIT_RING_LEN) s_vit_count++;
+    }
+}
+
+static void vitals_estimate_locked(adv_csi_snap_t *out)
+{
+    out->vitals_bpm = 0;
+    out->vitals_conf = 0;
+    out->vitals_wave_len = 0;
+    if (s_vit_count < 120) return; /* Need at least 6 seconds of 20 Hz frames */
+
+    /* Extract chronological window */
+    uint16_t N = s_vit_count;
+    float mean = 0.0f;
+    for (uint16_t i = 0; i < N; i++) {
+        uint16_t idx = (uint16_t)((s_vit_head + VIT_RING_LEN - N + i) % VIT_RING_LEN);
+        mean += s_vit_ring[idx];
+    }
+    mean /= (float)N;
+
+    float var = 0.0f;
+    float abs_max = 1e-5f;
+    for (uint16_t i = 0; i < N; i++) {
+        uint16_t idx = (uint16_t)((s_vit_head + VIT_RING_LEN - N + i) % VIT_RING_LEN);
+        float v = s_vit_ring[idx] - mean;
+        var += v * v;
+        if (fabsf(v) > abs_max) abs_max = fabsf(v);
+    }
+
+    /* Downsample last ~10s into 48-point sparkline waveform (0..100) */
+    uint16_t w_span = (N < 200) ? N : 200;
+    for (uint8_t b = 0; b < ADV_CSI_VITALS_WAVE; b++) {
+        uint16_t off = (uint16_t)((b * w_span) / ADV_CSI_VITALS_WAVE);
+        uint16_t idx = (uint16_t)((s_vit_head + VIT_RING_LEN - w_span + off) % VIT_RING_LEN);
+        float norm = 50.0f + ((s_vit_ring[idx] - mean) / abs_max) * 44.0f;
+        if (norm < 2.0f) norm = 2.0f;
+        if (norm > 98.0f) norm = 98.0f;
+        out->vitals_wave[b] = (uint8_t)norm;
+    }
+    out->vitals_wave_len = ADV_CSI_VITALS_WAVE;
+
+    if (var < 1e-8f) return;
+
+    /* Normalized autocorrelation over lags 36..160 (1.8s..8.0s period => 7.5..33.3 BPM) */
+    float best_r = 0.0f;
+    uint16_t best_lag = 0;
+    uint16_t max_lag = (N / 2U < 160U) ? (N / 2U) : 160U;
+    for (uint16_t lag = 36; lag <= max_lag; lag += 2) {
+        float num = 0.0f, e1 = 0.0f, e2 = 0.0f;
+        uint16_t pairs = N - lag;
+        for (uint16_t i = 0; i < pairs; i++) {
+            uint16_t i1 = (uint16_t)((s_vit_head + VIT_RING_LEN - N + i) % VIT_RING_LEN);
+            uint16_t i2 = (uint16_t)((s_vit_head + VIT_RING_LEN - N + i + lag) % VIT_RING_LEN);
+            float a = s_vit_ring[i1] - mean;
+            float b = s_vit_ring[i2] - mean;
+            num += a * b;
+            e1  += a * a;
+            e2  += b * b;
+        }
+        float den = sqrtf(e1 * e2);
+        if (den > 1e-8f) {
+            float r = num / den;
+            if (r > best_r) {
+                best_r = r;
+                best_lag = lag;
+            }
+        }
+    }
+
+    if (best_lag >= 36 && best_r >= 0.22f) {
+        /* 20 Hz => BPM = (60 * 20) / lag = 1200 / lag */
+        uint32_t bpm = (1200U + best_lag / 2U) / best_lag;
+        if (bpm >= 7 && bpm <= 34) {
+            out->vitals_bpm = (uint8_t)bpm;
+            int conf = (int)(best_r * 100.0f);
+            if (conf > 100) conf = 100;
+            out->vitals_conf = (uint8_t)conf;
+        }
+    }
+}
 
 static inline uint32_t IRAM_ATTR s3_now_ms(void)
 {
@@ -252,6 +396,9 @@ static void s3_csi_task(void *arg)
                         tg->accepted++;
                         csi_model_add_sample(&tg->model, s->iq, s->len, s->rssi,
                                              s->at_ms, s->first_word_invalid, NULL);
+                        if (t_idx == 0) {
+                            vitals_ingest_locked(&tg->model, s->at_ms);
+                        }
                     }
                 }
                 s_q_rd = (uint8_t)((s_q_rd + 1U) % S3_CSI_QUEUE_SIZE);
@@ -285,6 +432,7 @@ static void reset_state_locked(uint32_t now)
     s_still_votes = 0;
     s_last_motion_ms = 0;
     s_last_rank_ms = now;
+    vitals_reset_locked();
 }
 
 void adv_csi_set_active(bool active, uint8_t channel)
@@ -391,6 +539,7 @@ void adv_csi_recalibrate(void)
     s_snap.cal_pct = 0;
     s_snap.state = CSI_STATE_CAL;
     s_snap.presence = false;
+    vitals_reset_locked();
     xSemaphoreGive(s_mtx);
 }
 
@@ -484,6 +633,19 @@ void adv_csi_tick_1hz(adv_csi_snap_t *out)
             s_snap.presence = false;
         }
     }
+
+    for (int i = 0; i < ADV_CSI_MAX_PATHS; i++) {
+        if (s_targets[i].used) {
+            s_snap.path_score[i] = s_targets[i].model.calibrated ? s_targets[i].model.motion_score : 0;
+            s_snap.path_rssi[i]  = s_targets[i].model.last_rssi;
+            s_snap.path_id[i]    = ((uint16_t)s_targets[i].mac[4] << 8) | (uint16_t)s_targets[i].mac[5];
+        } else {
+            s_snap.path_score[i] = 0;
+            s_snap.path_rssi[i]  = -100;
+            s_snap.path_id[i]    = 0;
+        }
+    }
+    vitals_estimate_locked(&s_snap);
 
     *out = s_snap;
     xSemaphoreGive(s_mtx);

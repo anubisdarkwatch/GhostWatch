@@ -1,5 +1,6 @@
 #include "adv_standalone.h"
 #include "adv_csi.h"
+#include "adv_opsec.h"
 #include "adv_vault.h"
 
 #include <math.h>
@@ -341,10 +342,22 @@ bool adv_standalone_step_1hz(gw_state_t *st)
     st->ble_cnt = 0;
     st->i154_cnt = 0;
     st->cam_suspects = 0;
-    st->top_cam_score = st->emitter_cnt > 0 ? st->emitters[0].cam_score : 0;
+    st->top_cam_score = 0;
+    bool prev_watch = st->watch_hit;
+    st->watch_hit = false;
+    st->watch_hit_label[0] = '\0';
     for (uint8_t i = 0; i < st->emitter_cnt; i++) {
+        if (adv_opsec_is_ignored(st->emitters[i].mac)) continue;
+        if (st->emitters[i].cam_score > st->top_cam_score) {
+            st->top_cam_score = st->emitters[i].cam_score;
+        }
         if (st->emitters[i].cam_score >= 50) st->cam_suspects++;
+        if (adv_opsec_is_watched(st->emitters[i].mac)) {
+            st->watch_hit = true;
+            snprintf(st->watch_hit_label, sizeof(st->watch_hit_label), "%s", st->emitters[i].label);
+        }
     }
+    if (st->watch_hit && !prev_watch) alert_trigger = true;
 
     /* 16-bin 2.4 GHz occupancy spectrum derived from real Wi-Fi APs */
     bool sim_on = (strcmp(st->sim_mode, "off") != 0);
@@ -408,6 +421,15 @@ bool adv_standalone_step_1hz(gw_state_t *st)
         st->csi_amp       = cs.amp_score;
         st->csi_phase     = cs.phase_score;
         st->csi_corr      = cs.corr_score;
+        for (int i = 0; i < 4; i++) {
+            st->csi_path_sc[i]   = cs.path_score[i];
+            st->csi_path_rssi[i] = cs.path_rssi[i];
+            st->csi_path_id[i]   = cs.path_id[i];
+        }
+        st->csi_vit_bpm      = cs.vitals_bpm;
+        st->csi_vit_conf     = cs.vitals_conf;
+        st->csi_vit_wave_len = cs.vitals_wave_len;
+        memcpy(st->csi_vit_wave, cs.vitals_wave, sizeof(st->csi_vit_wave));
         st->csi_alert     = (cs.state == CSI_STATE_MOTION) ||
                             (cs.motion_score >= st->csi_thresh && cs.state >= CSI_STATE_STILL);
     } else {
@@ -702,4 +724,19 @@ void adv_standalone_reset_baseline(void)
 {
     s_ref_valid = false;
     s_prev_fix_ms = 0;
+}
+
+void adv_standalone_reload_zones(gw_state_t *st)
+{
+    zones_load();
+    if (st) {
+        st->zone_saved_cnt = s_zones.count;
+        st->zone_name[0] = '\0';
+        st->zone_pct = 0;
+        st->zone_conflict = false;
+        st->breach_cnt = 0;
+        st->breach_log_cnt = 0;
+        st->watch_hit = false;
+        st->watch_hit_label[0] = '\0';
+    }
 }

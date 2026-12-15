@@ -5,6 +5,7 @@
 #include <string.h>
 #include "adv_c6_link.h"
 #include "adv_display.h"
+#include "adv_opsec.h"
 #include "adv_splash_art.h"
 
 /* High-Contrast Dark Tactical Palette tuned for 1.14" ST7789V2 IPS */
@@ -29,13 +30,13 @@
 static const char *s_lvl_names[4] = {"NOMINAL", "ADVISORY", "WARNING", "CRITICAL"};
 static const char *s_page_short[7] = {"1/7 SENT", "2/7 SPEC", "3/7 SKY", "4/7 CSI", "5/7 FOX", "6/7 DRN", "7/7 CTRL"};
 static const char *s_page_hints[7] = {
-    "1-7:Pg ,/:Nav S:Sim Z:Zone U:UART",
-    "1-7:Pg ,/:Nav S:Sim R:Reset",
-    "1-7:Pg ,/:Nav Ent/Z:SaveZone S:Sim",
-    "Ent:Arm/Dis R:Recal C:Clr ,/:Nav",
-    ";/.:Sel Ent:Lock M:Mute X:Stop",
+    "1-7:Pg ,/:Nav S:Sim Z:Zone P:Priv",
+    "1-7:Pg ,/:Nav S:Sim R:Reset P:Priv",
+    "1-7:Pg ,/:Nav Ent/Z:SaveZone P:Priv",
+    "Ent:Arm V:Scope/Vit R:Cal C:Clr",
+    ";/.:Sel Ent:Hunt W:Wtch I:Ign X:Stp",
     "1-7:Pg ,/:Nav S:DroneSim U:UART",
-    ";/.:Move Ent:Toggle/Run ,/:Nav",
+    ";/.:Move Ent:Toggle/Run P:Priv",
 };
 
 static uint16_t level_color(uint8_t lvl)
@@ -272,7 +273,11 @@ static void draw_topbar(const gw_state_t *st, int page)
     }
 
     char badge[24];
-    if (st->zone_conflict && st->zone_name[0]) {
+    if (st->privacy_mode) {
+        adv_display_pill_bold(x, 1, "PRIV", COL_WHITE, COL_PURPLE, 3, 12);
+    } else if (st->watch_hit) {
+        adv_display_pill_bold(x, 1, "WATCH!", COL_BG, COL_AMBER, 3, 12);
+    } else if (st->zone_conflict && st->zone_name[0]) {
         snprintf(badge, sizeof(badge), "ZN:%.5s!", st->zone_name);
         adv_display_pill_bold(x, 1, badge, COL_WHITE, COL_RED, 3, 12);
     } else if (strcmp(st->sim_mode, "off") != 0) {
@@ -534,55 +539,122 @@ static void draw_sentry(const gw_state_t *st)
     snprintf(buf, sizeof(buf), "BR:%u", st->breach_cnt);
     adv_display_text_bold(192, 18, buf, st->breach_cnt ? COL_RED : COL_MUTED, 1);
 
-    /* Sparkline graph */
+    /* Graph / SCOPE / VITALS panel */
     const int gx0 = 3, gy0 = 35, gw = 234, gh = 66;
     adv_display_fill_rrect(gx0, gy0, gw, gh, COL_PANEL);
     adv_display_rrect(gx0, gy0, gw, gh,
                       (st->sentry_state == 11 || st->csi_presence) ? COL_RED : COL_BORDER);
 
-    /* Top-left inside chart: multi-path targets, reliability, and 4-feature A/P/C */
-    if (hw_csi) {
-        if (st->csi_state == 0) {
-            snprintf(buf, sizeof(buf), "T:%u/4 CAL:%u%%", st->csi_targets, st->csi_cal_pct);
-            adv_display_text_bold(gx0 + 5, gy0 + 4, buf, COL_AMBER, 1);
-        } else {
-            snprintf(buf, sizeof(buf), "T:%u R:%u%% A:%u P:%u",
-                     st->csi_targets, st->csi_rel, st->csi_amp, st->csi_phase);
-            adv_display_text(gx0 + 5, gy0 + 4, buf, COL_CYAN, 1);
-        }
-    }
+    if (st->csi_view == 1) {
+        /* ── SCOPE: 4-Path Spatial Multi-Transmitter Radar ── */
+        int cx = gx0 + 46, cy = gy0 + 33, rad = 26;
+        adv_display_circle(cx, cy, rad, COL_BORDER);
+        adv_display_circle(cx, cy, rad / 2, COL_DIM_BAR);
+        adv_display_hline(cx - rad, cy, rad * 2, COL_DIM_BAR);
+        adv_display_vline(cx, cy - rad, rad * 2, COL_DIM_BAR);
+        adv_display_fill_circle(cx, cy, 3, COL_CYAN);
 
-    char mtag[16];
-    if (st->c6_connected) {
-        snprintf(mtag, sizeof(mtag), "WiFi6-CSI");
-    } else if (st->csi_s3_active) {
-        snprintf(mtag, sizeof(mtag), "S3-CSI c%u", st->csi_s3_ch);
-    } else {
-        snprintf(mtag, sizeof(mtag), "AP-RSSI");
-    }
-    adv_display_text_bold(gx0 + gw - adv_display_text_w(mtag, 1) - 8, gy0 + 4, mtag, COL_MUTED, 1);
+        static const int dx[4] = {-1, 1, -1, 1};
+        static const int dy[4] = {-1, -1, 1, 1};
+        for (int i = 0; i < 4; i++) {
+            uint8_t sc = st->csi_path_sc[i];
+            bool active_p = (i < st->csi_targets) || (sc > 0) || (st->csi_path_id[i] != 0);
+            uint16_t pc = !active_p ? COL_DIM_BAR
+                        : (sc >= 45 ? COL_RED : (sc >= 18 ? COL_AMBER : COL_EMERALD));
+            int beam = active_p ? (8 + (sc * 18) / 100) : 6;
+            int ex = cx + dx[i] * beam;
+            int ey = cy + dy[i] * beam;
+            adv_display_line(cx, cy, ex, ey, pc);
+            adv_display_fill_circle(ex, ey, active_p ? 3 : 2, pc);
 
-    int ty = (gy0 + gh - 4) - ((int)st->csi_thresh * (gh - 14)) / 100;
-    for (int xx = gx0 + 5; xx < gx0 + gw - 6; xx += 6) {
-        adv_display_hline(xx, ty, 3, COL_AMBER);
-    }
-
-    if (st->csi_hist_len >= 2) {
-        int n = st->csi_hist_len;
-        bool hot = (st->sentry_state == 11 || st->csi_presence);
-        uint16_t fcol = hot ? COL_FILL_R : COL_FILL_C;
-        uint16_t lcol = hot ? COL_RED : COL_CYAN;
-        int prev_x = 0, prev_y = 0;
-        for (int i = 0; i < n; i++) {
-            int px = gx0 + 5 + (i * (gw - 10)) / (n - 1);
-            int v = st->csi_hist[i] > 100 ? 100 : st->csi_hist[i];
-            int py = (gy0 + gh - 4) - (v * (gh - 14)) / 100;
-            adv_display_vline(px, py, (gy0 + gh - 3) - py, fcol);
-            if (i > 0) {
-                adv_display_line(prev_x, prev_y, px, py, lcol);
-                adv_display_line(prev_x, prev_y - 1, px, py - 1, lcol);
+            int rx = gx0 + 92;
+            int ry = gy0 + 6 + i * 15;
+            if (active_p) {
+                if (st->csi_path_id[i]) {
+                    snprintf(buf, sizeof(buf), "P%d %04X %3u%% %ddB",
+                             i + 1, (unsigned)st->csi_path_id[i], sc, (int)st->csi_path_rssi[i]);
+                } else {
+                    snprintf(buf, sizeof(buf), "PATH %d  MOT:%3u%%", i + 1, sc);
+                }
+                adv_display_text_bold(rx, ry, buf, pc, 1);
+            } else {
+                snprintf(buf, sizeof(buf), "PATH %d  --", i + 1);
+                adv_display_text(rx, ry, buf, COL_MUTED, 1);
             }
-            prev_x = px; prev_y = py;
+        }
+        adv_display_text_bold(gx0 + 5, gy0 + 3, "SCOPE", COL_CYAN, 1);
+    } else if (st->csi_view == 2) {
+        /* ── VITALS: Experimental Breathing Rhythm Estimator (S3-CSI 20 Hz) ── */
+        adv_display_text_bold(gx0 + 5, gy0 + 4, "VITALS (EXP)", COL_PURPLE, 1);
+        if (st->csi_vit_bpm > 0) {
+            snprintf(buf, sizeof(buf), "%u BPM (%u%%)", st->csi_vit_bpm, st->csi_vit_conf);
+            adv_display_text_bold(gx0 + 112, gy0 + 4, buf, COL_EMERALD, 1);
+        } else {
+            adv_display_text(gx0 + 104, gy0 + 4,
+                             st->csi_s3_active ? "Sit still (10s)..." : "Standalone S3-CSI",
+                             COL_AMBER, 1);
+        }
+        if (st->csi_vit_wave_len >= 2) {
+            int n = st->csi_vit_wave_len;
+            int prev_x = 0, prev_y = 0;
+            for (int i = 0; i < n; i++) {
+                int px = gx0 + 5 + (i * (gw - 10)) / (n - 1);
+                int v = st->csi_vit_wave[i];
+                int py = (gy0 + gh - 5) - (v * (gh - 20)) / 100;
+                if (i > 0) {
+                    adv_display_line(prev_x, prev_y, px, py, COL_EMERALD);
+                    adv_display_line(prev_x, prev_y - 1, px, py - 1, COL_CYAN);
+                }
+                prev_x = px; prev_y = py;
+            }
+        } else {
+            adv_display_text(gx0 + 16, gy0 + 34, "Acquiring 20Hz chest envelope...", COL_MUTED, 1);
+        }
+    } else {
+        /* ── GRAPH: Default Scrolling Motion Sparkline ── */
+        if (hw_csi) {
+            if (st->csi_state == 0) {
+                snprintf(buf, sizeof(buf), "T:%u/4 CAL:%u%%", st->csi_targets, st->csi_cal_pct);
+                adv_display_text_bold(gx0 + 5, gy0 + 4, buf, COL_AMBER, 1);
+            } else {
+                snprintf(buf, sizeof(buf), "T:%u R:%u%% A:%u P:%u",
+                         st->csi_targets, st->csi_rel, st->csi_amp, st->csi_phase);
+                adv_display_text(gx0 + 5, gy0 + 4, buf, COL_CYAN, 1);
+            }
+        }
+
+        char mtag[16];
+        if (st->c6_connected) {
+            snprintf(mtag, sizeof(mtag), "WiFi6-CSI");
+        } else if (st->csi_s3_active) {
+            snprintf(mtag, sizeof(mtag), "S3-CSI c%u", st->csi_s3_ch);
+        } else {
+            snprintf(mtag, sizeof(mtag), "AP-RSSI");
+        }
+        adv_display_text_bold(gx0 + gw - adv_display_text_w(mtag, 1) - 8, gy0 + 4, mtag, COL_MUTED, 1);
+
+        int ty = (gy0 + gh - 4) - ((int)st->csi_thresh * (gh - 14)) / 100;
+        for (int xx = gx0 + 5; xx < gx0 + gw - 6; xx += 6) {
+            adv_display_hline(xx, ty, 3, COL_AMBER);
+        }
+
+        if (st->csi_hist_len >= 2) {
+            int n = st->csi_hist_len;
+            bool hot = (st->sentry_state == 11 || st->csi_presence);
+            uint16_t fcol = hot ? COL_FILL_R : COL_FILL_C;
+            uint16_t lcol = hot ? COL_RED : COL_CYAN;
+            int prev_x = 0, prev_y = 0;
+            for (int i = 0; i < n; i++) {
+                int px = gx0 + 5 + (i * (gw - 10)) / (n - 1);
+                int v = st->csi_hist[i] > 100 ? 100 : st->csi_hist[i];
+                int py = (gy0 + gh - 4) - (v * (gh - 14)) / 100;
+                adv_display_vline(px, py, (gy0 + gh - 3) - py, fcol);
+                if (i > 0) {
+                    adv_display_line(prev_x, prev_y, px, py, lcol);
+                    adv_display_line(prev_x, prev_y - 1, px, py - 1, lcol);
+                }
+                prev_x = px; prev_y = py;
+            }
         }
     }
 
@@ -620,8 +692,9 @@ static void draw_foxhunt(const gw_state_t *st, int cursor)
 
     char buf[44];
     if (st->fox_active) {
-        char lbl[14];
-        clip_copy(lbl, sizeof(lbl), st->fox_label[0] ? st->fox_label : "TARGET", 11);
+        char masked[24], lbl[14];
+        adv_opsec_mask_name(st->fox_label[0] ? st->fox_label : "TARGET", masked, sizeof(masked), st->privacy_mode);
+        clip_copy(lbl, sizeof(lbl), masked, 11);
         snprintf(buf, sizeof(buf), "LOCK: %s", lbl);
         adv_display_text_bold(8, 21, buf, COL_CYAN, 1);
         uint16_t rcol = st->fox_rssi >= -50 ? COL_RED : (st->fox_rssi >= -68 ? COL_AMBER : COL_EMERALD);
@@ -674,10 +747,17 @@ static void draw_foxhunt(const gw_state_t *st, int cursor)
         }
         adv_display_pill_bold(9, ry + 2, em->proto == 0 ? "W" : "B", COL_BG,
                               em->proto == 0 ? COL_CYAN : COL_PURPLE, 2, 12);
-        char nm[14];
-        clip_copy(nm, sizeof(nm), em->label, 11);
-        adv_display_text_bold(26, ry + 5, nm, sel ? COL_WHITE : COL_TEXT, 1);
-        if (em->cam_score >= 35) {
+        char masked[24], nm[14];
+        adv_opsec_mask_name(em->label, masked, sizeof(masked), st->privacy_mode);
+        clip_copy(nm, sizeof(nm), masked, 11);
+        bool is_w = adv_opsec_is_watched(em->mac);
+        bool is_i = adv_opsec_is_ignored(em->mac);
+        adv_display_text_bold(26, ry + 5, nm, is_i ? COL_MUTED : (sel ? COL_WHITE : COL_TEXT), 1);
+        if (is_w) {
+            adv_display_pill_bold(114, ry + 2, "WTCH", COL_BG, COL_AMBER, 3, 12);
+        } else if (is_i) {
+            adv_display_pill_bold(114, ry + 2, "IGN", COL_WHITE, COL_BORDER, 3, 12);
+        } else if (em->cam_score >= 35) {
             snprintf(buf, sizeof(buf), "CAM%u", em->cam_score);
             adv_display_pill_bold(114, ry + 2, buf, em->cam_score >= 55 ? COL_WHITE : COL_BG,
                                   em->cam_score >= 55 ? COL_RED : COL_AMBER, 3, 12);
@@ -729,6 +809,9 @@ static void draw_control(const gw_state_t *st, int cursor)
         "Save RF Zone",
         "CSI Sentry",
         "Geiger Audio",
+        "Privacy Mode",
+        "Security PIN",
+        "Duress PIN",
         "C6 UART Pins",
         "C6 SoftAP",
         "C6 LED Mode",
@@ -774,14 +857,26 @@ static void draw_control(const gw_state_t *st, int cursor)
                 vc = st->geiger_audio ? COL_EMERALD : COL_MUTED;
                 break;
             case 4:
+                snprintf(val, sizeof(val), "%s", st->privacy_mode ? "MASKED" : "OFF");
+                vc = st->privacy_mode ? COL_PURPLE : COL_MUTED;
+                break;
+            case 5:
+                snprintf(val, sizeof(val), "%s", adv_opsec_pin_enabled() ? "LOCKED" : "SET");
+                vc = adv_opsec_pin_enabled() ? COL_EMERALD : COL_AMBER;
+                break;
+            case 6:
+                snprintf(val, sizeof(val), "%s", adv_opsec_duress_enabled() ? "ARMED" : "SET");
+                vc = adv_opsec_duress_enabled() ? COL_RED : COL_MUTED;
+                break;
+            case 7:
                 snprintf(val, sizeof(val), "%s", adv_c6_uart_name(st->uart_preset));
                 vc = st->c6_connected ? COL_EMERALD : COL_AMBER;
                 break;
-            case 5:
+            case 8:
                 snprintf(val, sizeof(val), "%s", st->c6_connected ? (st->ap_on ? "ON" : "OFF") : "C6 ONLY");
                 vc = st->c6_connected ? (st->ap_on ? COL_EMERALD : COL_MUTED) : COL_MUTED;
                 break;
-            case 6:
+            case 9:
                 snprintf(val, sizeof(val), "%s", st->c6_connected ? st->led_mode : "C6 ONLY");
                 vc = st->c6_connected ? COL_CYAN : COL_MUTED;
                 break;
@@ -1015,12 +1110,20 @@ void adv_ui_render_vault(
                     adv_display_fill_rrect(6, ry, 228, 17, adv_rgb(46, 18, 32));
                     adv_display_rrect(6, ry, 228, 17, COL_RED);
                 }
-                uint16_t tbg = (strcmp(h->tag, "ALPR") == 0 || strcmp(h->tag, "PINEAP") == 0 ||
-                                strcmp(h->tag, "NEW") == 0 || strcmp(h->tag, "HOT") == 0) ? COL_RED : COL_AMBER;
-                adv_display_pill_bold(8, ry + 2, h->tag, tbg == COL_RED ? COL_WHITE : COL_BG, tbg, 2, 12);
-                char nm[14];
-                clip_copy(nm, sizeof(nm), h->label, 11);
-                adv_display_text_bold(62, ry + 5, nm, sel ? COL_WHITE : COL_TEXT, 1);
+                uint16_t tbg = (h->conf == 3 || strcmp(h->tag, "NEW") == 0 || strcmp(h->tag, "HOT") == 0)
+                             ? COL_RED : (h->conf == 1 ? COL_BORDER : COL_AMBER);
+                char tagc[12];
+                if (!is_sweep && h->conf >= 1 && h->conf <= 3) {
+                    snprintf(tagc, sizeof(tagc), "%.5s%c", h->tag,
+                             h->conf == 3 ? '!' : (h->conf == 2 ? '+' : '?'));
+                } else {
+                    snprintf(tagc, sizeof(tagc), "%.7s", h->tag);
+                }
+                adv_display_pill_bold(8, ry + 2, tagc, tbg == COL_AMBER ? COL_BG : COL_WHITE, tbg, 2, 12);
+                char masked[24], nm[14];
+                adv_opsec_mask_name(h->label, masked, sizeof(masked), st->privacy_mode);
+                clip_copy(nm, sizeof(nm), masked, 11);
+                adv_display_text_bold(64, ry + 5, nm, sel ? COL_WHITE : COL_TEXT, 1);
                 snprintf(buf, sizeof(buf), "%4ddB", (int)h->rssi);
                 adv_display_text_bold(186, ry + 5, buf, COL_CYAN, 1);
             }
@@ -1067,10 +1170,11 @@ void adv_ui_render_vault(
             for (int r = 0; r < 4 && (start + r) < vs->probe_cnt; r++) {
                 const vault_probe_t *pr = &vs->probes[start + r];
                 int ry = 43 + r * 18;
-                char nm[16];
-                clip_copy(nm, sizeof(nm), pr->ssid, 13);
+                char masked[24], nm[16];
+                adv_opsec_mask_name(pr->ssid, masked, sizeof(masked), st->privacy_mode);
+                clip_copy(nm, sizeof(nm), masked, 13);
                 adv_display_text_bold(8, ry + 3, nm, COL_WHITE, 1);
-                adv_display_text(106, ry + 3, pr->mac_tail, COL_MUTED, 1);
+                adv_display_text(106, ry + 3, st->privacy_mode ? "XX:XX:XX" : pr->mac_tail, COL_MUTED, 1);
                 snprintf(buf, sizeof(buf), "x%u %ddB", pr->count, (int)pr->rssi);
                 adv_display_text_bold(166, ry + 3, buf, COL_CYAN, 1);
             }
@@ -1078,5 +1182,43 @@ void adv_ui_render_vault(
         draw_vault_bottombar("C:Clear Probes  Esc:Vault Menu", toast);
     }
 
+    adv_display_flush();
+}
+
+void adv_ui_pin_screen(const char *title, const char *subtitle,
+                       int digits_entered, const char *err_msg, bool is_duress_setup)
+{
+    adv_display_clear(COL_BG);
+    uint16_t accent = is_duress_setup ? COL_RED : COL_CYAN;
+    adv_display_fill_rect(0, 0, ADV_LCD_W, 16, COL_BAR_BG);
+    adv_display_hline(0, 16, ADV_LCD_W, accent);
+    adv_display_text_bold(6, 4, title ? title : "GHOSTWATCH LOCKED", accent, 1);
+
+    adv_display_fill_rrect(12, 24, 216, 84, COL_PANEL);
+    adv_display_rrect(12, 24, 216, 84, accent);
+    if (subtitle && subtitle[0]) {
+        adv_display_text_bold(20, 32, subtitle, COL_TEXT, 1);
+    }
+
+    /* 4 crisp PIN digit boxes */
+    for (int i = 0; i < 4; i++) {
+        int bx = 38 + i * 44;
+        bool filled = (i < digits_entered);
+        adv_display_fill_rrect(bx, 50, 32, 30, filled ? COL_PANEL_HI : COL_BG);
+        adv_display_rrect(bx, 50, 32, 30, filled ? accent : COL_BORDER);
+        if (filled) {
+            adv_display_fill_circle(bx + 16, 65, 5, accent);
+        }
+    }
+
+    if (err_msg && err_msg[0]) {
+        adv_display_text_bold(20, 88, err_msg, COL_RED, 1);
+    } else {
+        adv_display_text(20, 88, "Type 4 digits (0-9)", COL_MUTED, 1);
+    }
+
+    adv_display_fill_rect(0, 123, ADV_LCD_W, 12, COL_BAR_BG);
+    adv_display_hline(0, 123, ADV_LCD_W, COL_BORDER);
+    adv_display_text(6, 126, "0-9:Digit  Del:Back  `:Cancel", COL_MUTED, 1);
     adv_display_flush();
 }

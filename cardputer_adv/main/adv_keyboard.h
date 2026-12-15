@@ -32,6 +32,10 @@ typedef enum {
     ADV_ACT_UART_CYCLE,
     ADV_ACT_KEY_B,
     ADV_ACT_KEY_A,
+    ADV_ACT_VIEW,
+    ADV_ACT_PRIVACY,
+    ADV_ACT_WATCH,
+    ADV_ACT_IGNORE,
     ADV_ACT_ESC,
 } adv_action_t;
 
@@ -43,6 +47,9 @@ i2c_master_bus_handle_t adv_i2c_get_bus(void);
 
 /** Poll for next decoded keyboard/button action (non-blocking). */
 adv_action_t adv_keyboard_poll(void);
+
+/** Poll for raw character ('0'..'9', '\n', '\b', '`') during PIN lock/setup. */
+char adv_keyboard_poll_char(void);
 
 #ifdef __cplusplus
 }

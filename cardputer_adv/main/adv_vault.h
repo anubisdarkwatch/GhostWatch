@@ -24,12 +24,13 @@ typedef enum {
 } vault_tool_t;
 
 typedef struct {
-    char tag[10];         /* "ALPR", "BODYCAM", "CAM", "PINEAP", "BURST", "EVILTWIN", "NEW", "HOT" */
+    char tag[10];         /* "ALPR", "BODYCAM", "META", "REC", "SKIM", "CAM", "HACK", "MIC", "BURST", "NEW", "HOT" */
     char label[20];
     char mac_str[18];
     uint8_t ch;
     int8_t rssi;
     uint16_t pps;
+    uint8_t conf;         /* 1=LOW, 2=MED, 3=HIGH per-signature confidence */
 } vault_hit_t;
 
 typedef struct {

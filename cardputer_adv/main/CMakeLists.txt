@@ -7,6 +7,7 @@ idf_component_register(
         "adv_c6_link.c"
         "csi_motion_model.c"
         "adv_csi.c"
+        "adv_opsec.c"
         "adv_standalone.c"
         "adv_vault.c"
         "adv_ui.c"

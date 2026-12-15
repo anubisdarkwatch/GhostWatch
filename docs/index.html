@@ -516,10 +516,14 @@
           <a class="btn-sec" href="firmware/ghostwatch-v3.0-merged.bin" download="ghostwatch-v3.0-merged.bin">
             &#128230; Merged .bin (0x0)
           </a>
+          <button type="button" class="btn-sec" id="btn-sync-clock" onclick="syncBoardClock()" style="cursor:pointer;">
+            &#128337; Sync UTC Clock
+          </button>
           <a class="btn-sec" href="https://github.com/anubisdarkwatch/GhostWatch" target="_blank" rel="noopener">
             Source on GitHub &rarr;
           </a>
         </div>
+        <div id="clock-status" style="font-size:12.5px;color:#34d399;margin:-8px 0 12px;display:none;"></div>
 
         <div class="flash-notes">
           <div>
@@ -844,5 +848,35 @@ cams   | fox next | zone save HOME | ap off</pre>
       </div>
     </footer>
   </div>
+  <script>
+    async function syncBoardClock() {
+      const st = document.getElementById('clock-status');
+      if (!('serial' in navigator)) {
+        st.style.display = 'block';
+        st.style.color = '#fbbf24';
+        st.textContent = 'WebSerial requires desktop Chrome, Edge, or Opera over HTTPS.';
+        return;
+      }
+      try {
+        const port = await navigator.serial.requestPort();
+        await port.open({ baudRate: 115200 });
+        const epoch = Math.floor(Date.now() / 1000);
+        const writer = port.writable.getWriter();
+        await writer.write(new TextEncoder().encode('\nCMD:TIME:' + epoch + '\n'));
+        writer.releaseLock();
+        await new Promise(r => setTimeout(r, 200));
+        await port.close();
+        st.style.display = 'block';
+        st.style.color = '#34d399';
+        st.textContent = 'Synced C6 Board UTC clock to ' + new Date(epoch * 1000).toISOString() + ' (for WiGLE CSV & forensic logs).';
+      } catch (e) {
+        if (e && e.name !== 'NotFoundError') {
+          st.style.display = 'block';
+          st.style.color = '#f87171';
+          st.textContent = 'Clock sync error: ' + e.message;
+        }
+      }
+    }
+  </script>
 </body>
 </html>

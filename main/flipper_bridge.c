@@ -1,8 +1,10 @@
 #include "flipper_bridge.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/time.h>
 #include "board_config.h"
 #include "cam_foxhunt.h"
 #include "csi_radar.h"
@@ -111,6 +113,13 @@ void flipper_bridge_handle_cmd(char *line)
         cam_foxhunt_cycle_target();
     } else if (strcasecmp(line, "CMD:FOX:OFF") == 0) {
         cam_foxhunt_stop();
+    } else if (strncasecmp(line, "CMD:TIME:", 9) == 0) {
+        long long ep = strtoll(line + 9, NULL, 10);
+        if (ep > 1700000000LL) {
+            struct timeval tv = { .tv_sec = (time_t)ep, .tv_usec = 0 };
+            settimeofday(&tv, NULL);
+            ESP_LOGI(TAG, "UTC clock synced via companion/flasher: %lld", ep);
+        }
     } else if (strncasecmp(line, "CMD:FOX:MAC:", 12) == 0) {
         uint8_t mac[6];
         if (parse_mac_str(line + 12, mac)) {
@@ -267,7 +276,7 @@ void flipper_bridge_publish(const ghostwatch_telemetry_t *t)
     const char *flbl  = (fx->active && fx->label[0]) ? fx->label : "-";
 
     pos = snprintf(frame, sizeof(frame),
-        "$EX,%s,%u,%u,%u,%u,%u,%u,%u,%d,%d,%u,%s,%s,%u,%u,%u,%u,%u,%u,%u,%u,%u\n",
+        "$EX,%s,%u,%u,%u,%u,%u,%u,%u,%d,%d,%u,%s,%s,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u:%u:%u:%u\n",
         zname,
         (unsigned)t->zones.match_pct,
         t->zones.gps_conflict ? 1U : 0U,
@@ -289,7 +298,11 @@ void flipper_bridge_publish(const ghostwatch_telemetry_t *t)
         (unsigned)t->csi.target_count,
         (unsigned)t->csi.amp_score,
         (unsigned)t->csi.phase_score,
-        (unsigned)t->csi.corr_score);
+        (unsigned)t->csi.corr_score,
+        (unsigned)t->csi.path_score[0],
+        (unsigned)t->csi.path_score[1],
+        (unsigned)t->csi.path_score[2],
+        (unsigned)t->csi.path_score[3]);
     if (pos > 0) {
         bridge_emit(frame, (size_t)pos);
     }

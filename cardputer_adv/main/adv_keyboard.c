@@ -155,6 +155,10 @@ static adv_action_t map_char_to_action(char ch, bool fn)
         case 'u': return ADV_ACT_UART_CYCLE;
         case 'b': return ADV_ACT_KEY_B;
         case 'a': return ADV_ACT_KEY_A;
+        case 'v': return ADV_ACT_VIEW;
+        case 'p': return ADV_ACT_PRIVACY;
+        case 'w': return ADV_ACT_WATCH;
+        case 'i': return ADV_ACT_IGNORE;
         default:  return ADV_ACT_NONE;
     }
 }
@@ -210,4 +214,33 @@ adv_action_t adv_keyboard_poll(void)
 
     tca_write_reg(REG_INT_STAT, 0x01);
     return ADV_ACT_NONE;
+}
+
+char adv_keyboard_poll_char(void)
+{
+    if (!s_tca_ok) return 0;
+    uint8_t cnt = 0;
+    if (tca_read_reg(REG_KEY_LCK_EC, &cnt) != ESP_OK) return 0;
+    cnt &= 0x0F;
+    while (cnt-- > 0) {
+        uint8_t ev = 0;
+        if (tca_read_reg(REG_KEY_EVENT_A, &ev) != ESP_OK || ev == 0) break;
+        bool pressed = (ev & 0x80U) != 0;
+        uint8_t code = (ev & 0x7FU);
+        if (code == 0 || code > 80) continue;
+        code--;
+        uint8_t raw_r = code / 10;
+        uint8_t raw_c = code % 10;
+        uint8_t col = (uint8_t)(raw_r * 2 + (raw_c > 3 ? 1 : 0));
+        uint8_t row = (uint8_t)((raw_c + 4) % 4);
+        if (row >= 4 || col >= 14) continue;
+        char ch = s_keymap[row][col];
+        if (!pressed) continue;
+        if ((ch >= '0' && ch <= '9') || ch == '\n' || ch == '\b' || ch == '`' || ch == ' ') {
+            tca_write_reg(REG_INT_STAT, 0x01);
+            return ch;
+        }
+    }
+    tca_write_reg(REG_INT_STAT, 0x01);
+    return 0;
 }

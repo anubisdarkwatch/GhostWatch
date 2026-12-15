@@ -652,6 +652,15 @@ void csi_radar_get_snapshot(csi_radar_snapshot_t *out)
     out->phase_score = s_fused_phase;
     out->corr_score = s_fused_corr;
 
+    for (int i = 0; i < CSI_MAX_TARGETS; i++) {
+        if (s_targets[i].used) {
+            out->path_score[i] = s_targets[i].model.calibrated ? s_targets[i].model.motion_score : 0;
+            out->path_rssi[i]  = s_targets[i].model.last_rssi;
+            out->path_id[i]    = ((uint16_t)s_targets[i].mac[4] << 8) | (uint16_t)s_targets[i].mac[5];
+            out->path_rel[i]   = s_targets[i].model.reliability;
+        }
+    }
+
     out->sentry_armed = s_sentry_armed;
     out->sentry_arming_s = s_sentry_arming_s;
     out->breach_count = s_breach_count;

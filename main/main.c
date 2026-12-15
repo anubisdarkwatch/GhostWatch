@@ -205,6 +205,7 @@ static void sentinel_loop_task(void *arg)
                 gnss_parser_update_stats(&s_gnss, now);
                 shadow_detector_update_gps(s_gnss.has_fix, s_gnss.lat_deg, s_gnss.lon_deg, now);
                 fusion_evaluate(&s_fusion, &s_gnss, &rf_snap, &thr, now, &report);
+                shadow_detector_update_rf_stop(s_gnss.has_fix, report.rf_jaccard, rf_snap.wifi_count, now);
 
                 rf_zones_evaluate(&rf_snap, s_gnss.has_fix, s_gnss.lat_deg, s_gnss.lon_deg, &zone_snap);
                 if (zone_snap.gps_conflict) {

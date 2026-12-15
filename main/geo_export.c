@@ -2,6 +2,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 
@@ -200,5 +201,53 @@ esp_err_t geo_export_send_geojson(httpd_req_t *req, const drone_snapshot_t *dron
     httpd_resp_sendstr_chunk(req, "]}\n");
     httpd_resp_sendstr_chunk(req, NULL);
     free(pts);
+    return ESP_OK;
+}
+
+esp_err_t geo_export_send_wigle(httpd_req_t *req, const gnss_state_t *gnss, const rf_snapshot_t *rf)
+{
+    httpd_resp_set_type(req, "text/csv; charset=utf-8");
+    httpd_resp_set_hdr(req, "Content-Disposition", "attachment; filename=\"ghostwatch_wigle.csv\"");
+
+    httpd_resp_sendstr_chunk(req,
+        "WigleWifi-1.4,appRelease=3.0,model=GhostWatch-C6,release=3.0,device=GhostWatch,"
+        "display=WebUI,board=ESP32-C6,brand=AnubisDarkwatch\n"
+        "MAC,SSID,AuthMode,FirstSeen,Channel,RSSI,CurrentLatitude,CurrentLongitude,"
+        "AltitudeMeters,AccuracyMeters,Type\n");
+
+    char ts[32] = "1970-01-01 00:00:00";
+    time_t now_t = time(NULL);
+    if (now_t > 1700000000) {
+        struct tm tm_utc;
+        gmtime_r(&now_t, &tm_utc);
+        strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M:%S", &tm_utc);
+    }
+
+    double lat = (gnss && gnss->has_fix) ? gnss->lat_deg : 0.0;
+    double lon = (gnss && gnss->has_fix) ? gnss->lon_deg : 0.0;
+    float  alt = (gnss && gnss->has_fix) ? gnss->alt_m   : 0.0f;
+
+    char line[220];
+    if (rf) {
+        for (uint8_t i = 0; i < rf->anchor_count; i++) {
+            const rf_anchor_t *a = &rf->anchors[i];
+            if (a->type != RF_ANCHOR_WIFI_BSSID && a->type != RF_ANCHOR_BLE_STATIC) continue;
+            uint64_t id = a->id;
+            const char *kind = (a->type == RF_ANCHOR_WIFI_BSSID) ? "WIFI" : "BLE";
+            const char *auth = (a->type == RF_ANCHOR_WIFI_BSSID)
+                             ? (a->is_wifi6_he ? "[WPA2-PSK-CCMP][HE]" : "[ESS]")
+                             : "[BLE]";
+            snprintf(line, sizeof(line),
+                "%02X:%02X:%02X:%02X:%02X:%02X,,%s,%s,%u,%d,%.6f,%.6f,%.1f,10.0,%s\n",
+                (unsigned)((id >> 40) & 0xFFU), (unsigned)((id >> 32) & 0xFFU),
+                (unsigned)((id >> 24) & 0xFFU), (unsigned)((id >> 16) & 0xFFU),
+                (unsigned)((id >> 8)  & 0xFFU), (unsigned)(id & 0xFFU),
+                auth, ts, (unsigned)a->channel, (int)a->rssi_dbm,
+                lat, lon, alt, kind);
+            httpd_resp_sendstr_chunk(req, line);
+        }
+    }
+
+    httpd_resp_sendstr_chunk(req, NULL);
     return ESP_OK;
 }

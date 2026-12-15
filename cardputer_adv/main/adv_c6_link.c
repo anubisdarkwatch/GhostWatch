@@ -221,6 +221,15 @@ static void parse_frame(char *line)
             s->csi_phase    = (uint8_t)atoi(f[20]);
             s->csi_corr     = (uint8_t)atoi(f[21]);
         }
+        if (nf >= 23) {
+            unsigned p0 = 0, p1 = 0, p2 = 0, p3 = 0;
+            if (sscanf(f[22], "%u:%u:%u:%u", &p0, &p1, &p2, &p3) == 4) {
+                s->csi_path_sc[0] = (uint8_t)p0;
+                s->csi_path_sc[1] = (uint8_t)p1;
+                s->csi_path_sc[2] = (uint8_t)p2;
+                s->csi_path_sc[3] = (uint8_t)p3;
+            }
+        }
         s->csi_s3_active = false;
         s->c6_connected = true;
         s->c6_last_rx_ms = now_ms;

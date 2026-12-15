@@ -1,4 +1,5 @@
 #include "adv_vault.h"
+#include "adv_opsec.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -58,38 +59,94 @@ static void fmt_mac(const uint8_t m[6], char out[18])
     snprintf(out, 18, "%02X:%02X:%02X:%02X:%02X:%02X", m[0], m[1], m[2], m[3], m[4], m[5]);
 }
 
-/* Classify TSCM surveillance / spy-tech keywords & OUIs */
-static const char *match_tscm_signature(const char *ssid, const uint8_t mac[6], bool hidden, int8_t rssi)
+/* Classify TSCM surveillance / spy-tech keywords & IEEE OUIs with per-signature confidence (1=LOW, 2=MED, 3=HIGH) */
+static const char *match_tscm_signature(const char *ssid, const uint8_t mac[6],
+                                        bool hidden, int8_t rssi, uint8_t *out_conf)
 {
+    uint8_t conf = 2;
     /* Hak5 Wi-Fi Pineapple OUI */
-    if (mac[0] == 0x00 && mac[1] == 0x13 && mac[2] == 0x37) return "PINEAP";
-
-    if (ssid && ssid[0]) {
-        if (strcasestr(ssid, "flock") || strcasestr(ssid, "alpr") || strcasestr(ssid, "penguin")) return "ALPR";
-        if (strcasestr(ssid, "axon") || strcasestr(ssid, "bodycam") || strcasestr(ssid, "taser") ||
-            strcasestr(ssid, "watchguard") || strcasestr(ssid, "mototrbo")) return "BODYCAM";
-        if (strcasestr(ssid, "pineapple") || strcasestr(ssid, "karma")) return "PINEAP";
-        if (strcasestr(ssid, "wyze") || strcasestr(ssid, "hikvision") || strcasestr(ssid, "dahua") ||
-            strcasestr(ssid, "reolink") || strcasestr(ssid, "blink") || strcasestr(ssid, "ipc_") ||
-            strcasestr(ssid, "cam_")) return "CAM";
+    if (mac[0] == 0x00 && mac[1] == 0x13 && mac[2] == 0x37) {
+        if (out_conf) *out_conf = 3;
+        return "HACK";
+    }
+    /* Sonos smart speakers (explicitly LISTENER/MIC, never ALPR) */
+    if ((mac[0] == 0x00 && mac[1] == 0x0E && mac[2] == 0x58) ||
+        (mac[0] == 0x5C && mac[1] == 0xAA && mac[2] == 0xFD) ||
+        (mac[0] == 0x94 && mac[1] == 0x9F && mac[2] == 0x3E) ||
+        (mac[0] == 0xB8 && mac[1] == 0xE9 && mac[2] == 0x37)) {
+        if (out_conf) *out_conf = 2;
+        return "MIC";
     }
 
-    /* Known spy-cam / IoT video OUIs */
-    static const uint8_t cam_ouis[][3] = {
+    if (ssid && ssid[0]) {
+        if (strcasestr(ssid, "flock") || strcasestr(ssid, "alpr") || strcasestr(ssid, "penguin") ||
+            strcasestr(ssid, "pigvision") || strcasestr(ssid, "genetec") || strcasestr(ssid, "redflex")) {
+            if (out_conf) *out_conf = 3;
+            return "ALPR";
+        }
+        if (strcasestr(ssid, "axon") || strncasecmp(ssid, "AB2-", 4) == 0 ||
+            strncasecmp(ssid, "AB3-", 4) == 0 || strncasecmp(ssid, "AB4-", 4) == 0 ||
+            strcasestr(ssid, "bodycam") || strcasestr(ssid, "bodyworn") || strcasestr(ssid, "taser") ||
+            strcasestr(ssid, "vievu") || strcasestr(ssid, "watchguard") || strcasestr(ssid, "zepcam")) {
+            if (out_conf) *out_conf = 3;
+            return "BODYCAM";
+        }
+        if (strcasestr(ssid, "plaud") || strcasestr(ssid, "voicerec")) {
+            if (out_conf) *out_conf = 3;
+            return "REC";
+        }
+        if (strcasestr(ssid, "ray-ban") || strcasestr(ssid, "spectacles")) {
+            if (out_conf) *out_conf = 3;
+            return "META";
+        }
+        if (strcasestr(ssid, "pineapple") || strcasestr(ssid, "karma") || strcasestr(ssid, "pwned") ||
+            strcasestr(ssid, "pwnagotchi") || strcasestr(ssid, "ghostesp") || strcasestr(ssid, "wardrive")) {
+            if (out_conf) *out_conf = 3;
+            return "HACK";
+        }
+        if (strcasestr(ssid, "googlehome") || strcasestr(ssid, "sonos")) {
+            if (out_conf) *out_conf = 2;
+            return "MIC";
+        }
+        if (strcasestr(ssid, "wyze") || strcasestr(ssid, "hikvision") || strcasestr(ssid, "dahua") ||
+            strcasestr(ssid, "reolink") || strcasestr(ssid, "blink") || strcasestr(ssid, "verkada") ||
+            strcasestr(ssid, "insta360") || strcasestr(ssid, "ipc_") || strcasestr(ssid, "cam_")) {
+            if (out_conf) *out_conf = 3;
+            return "CAM";
+        }
+    }
+
+    /* Dedicated camera / covert video vendor OUIs (HIGH confidence) */
+    static const uint8_t hi_cam_ouis[][3] = {
         {0x2C,0xAA,0x8E}, {0x7C,0x78,0xB2}, {0xD0,0x3F,0x27}, /* Wyze */
         {0x28,0x57,0xBE}, {0x4C,0xBD,0x8F}, {0xBC,0xAD,0x28}, /* Hikvision */
         {0x3C,0xEF,0x8C}, {0xA0,0xBD,0x1D}, {0xE0,0x50,0x8B}, /* Dahua */
-        {0xD8,0x1F,0x12}, {0x10,0xD5,0x61}, {0x50,0x8A,0x06}, /* Tuya */
         {0xEC,0x71,0xDB}, {0xB4,0x6D,0x83}, {0xF4,0xB8,0x5E}, /* Reolink / Blink */
         {0x00,0x40,0x8C}, {0xAC,0xCC,0x8E}, {0x00,0x62,0x6E}, /* Axis / Foscam */
-        {0x24,0x0A,0xC4}, {0xDC,0xDA,0x0C}, {0x58,0x8C,0x81}, /* Espressif */
+        {0x34,0x3E,0xA4}, {0x50,0xDC,0xE7}, {0x9C,0x3D,0xCF}, /* Ring / Arlo */
     };
-    for (size_t i = 0; i < sizeof(cam_ouis) / sizeof(cam_ouis[0]); i++) {
-        if (memcmp(mac, cam_ouis[i], 3) == 0) {
+    for (size_t i = 0; i < sizeof(hi_cam_ouis) / sizeof(hi_cam_ouis[0]); i++) {
+        if (memcmp(mac, hi_cam_ouis[i], 3) == 0) {
+            if (out_conf) *out_conf = 3;
             return hidden ? "HIDCAM" : "CAM";
         }
     }
-    if (hidden && rssi >= -54) return "HIDHOT";
+
+    /* Generic IoT/MCU module OUIs (LOW confidence — avoids false alarms on dev boards!) */
+    static const uint8_t lo_cam_ouis[][3] = {
+        {0xD8,0x1F,0x12}, {0x10,0xD5,0x61}, {0x50,0x8A,0x06}, /* Tuya */
+        {0x24,0x0A,0xC4}, {0xDC,0xDA,0x0C}, {0x58,0x8C,0x81}, /* Espressif */
+    };
+    for (size_t i = 0; i < sizeof(lo_cam_ouis) / sizeof(lo_cam_ouis[0]); i++) {
+        if (memcmp(mac, lo_cam_ouis[i], 3) == 0) {
+            if (out_conf) *out_conf = 1;
+            return hidden ? "HIDCAM" : "CAM";
+        }
+    }
+    if (hidden && rssi >= -54) {
+        if (out_conf) *out_conf = conf;
+        return "HIDHOT";
+    }
     return NULL;
 }
 
@@ -284,7 +341,9 @@ bool adv_vault_step_1hz(const gw_state_t *gw)
     if (gw) {
         for (uint8_t i = 0; i < gw->emitter_cnt && tcnt < VAULT_MAX_HITS; i++) {
             const gw_emitter_t *em = &gw->emitters[i];
-            const char *tag = match_tscm_signature(em->label, em->mac, em->hidden, em->rssi);
+            if (adv_opsec_is_ignored(em->mac)) continue;
+            uint8_t conf = 2;
+            const char *tag = match_tscm_signature(em->label, em->mac, em->hidden, em->rssi, &conf);
             if (!tag) continue;
             vault_hit_t *h = &s_v.tscm_hits[tcnt++];
             snprintf(h->tag, sizeof(h->tag), "%s", tag);
@@ -293,6 +352,7 @@ bool adv_vault_step_1hz(const gw_state_t *gw)
             h->ch = em->channel;
             h->rssi = em->rssi;
             h->pps = em->pps;
+            h->conf = conf;
         }
     }
     for (int i = 0; i < 8 && tcnt < VAULT_MAX_HITS; i++) {
@@ -305,6 +365,19 @@ bool adv_vault_step_1hz(const gw_state_t *gw)
             h->ch = bursts_copy[i].ch;
             h->rssi = bursts_copy[i].rssi;
             h->pps = bursts_copy[i].pkts;
+            h->conf = 3;
+        }
+    }
+    /* Sort TSCM hits by confidence desc, then RSSI desc */
+    for (uint8_t i = 0; i < tcnt; i++) {
+        for (uint8_t j = i + 1; j < tcnt; j++) {
+            if (s_v.tscm_hits[j].conf > s_v.tscm_hits[i].conf ||
+                (s_v.tscm_hits[j].conf == s_v.tscm_hits[i].conf &&
+                 s_v.tscm_hits[j].rssi > s_v.tscm_hits[i].rssi)) {
+                vault_hit_t tmp = s_v.tscm_hits[i];
+                s_v.tscm_hits[i] = s_v.tscm_hits[j];
+                s_v.tscm_hits[j] = tmp;
+            }
         }
     }
     s_v.tscm_cnt = tcnt;

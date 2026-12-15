@@ -43,6 +43,9 @@ esp_err_t geo_export_send_kml(httpd_req_t *req, const drone_snapshot_t *drones, 
 /** Stream a GeoJSON FeatureCollection directly over HTTP chunked response. */
 esp_err_t geo_export_send_geojson(httpd_req_t *req, const drone_snapshot_t *drones, const rf_snapshot_t *rf);
 
+/** Stream a WiGLE v1.4 compatible wardriving CSV of observed Wi-Fi & BLE emitters. */
+esp_err_t geo_export_send_wigle(httpd_req_t *req, const gnss_state_t *gnss, const rf_snapshot_t *rf);
+
 /** Return number of recorded GPS breadcrumbs in RAM. */
 uint16_t geo_export_point_count(void);
 

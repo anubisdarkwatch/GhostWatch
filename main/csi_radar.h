@@ -43,6 +43,12 @@ typedef struct {
     uint8_t      phase_score;                   /* 0..100 detrended phase residual z-score */
     uint8_t      corr_score;                    /* 0..100 cosine decorrelation z-score */
 
+    /* Multi-Path SCOPE Radar (per-transmitter live motion scores & RSSI) */
+    uint8_t      path_score[CSI_MAX_TARGETS];
+    int8_t       path_rssi[CSI_MAX_TARGETS];
+    uint16_t     path_id[CSI_MAX_TARGETS];      /* Last 2 MAC bytes (0xAABB) */
+    uint8_t      path_rel[CSI_MAX_TARGETS];
+
     /* Armable Perimeter / Hotel-Room Tripwire Sentry Mode */
     bool         sentry_armed;
     uint8_t      sentry_arming_s;               /* 5..1s exit countdown before armed */

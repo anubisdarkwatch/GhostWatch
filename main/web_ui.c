@@ -139,10 +139,10 @@ static const char INDEX_HTML[] =
 "<div style='overflow-x:auto'><table><thead><tr>"
 "<th>MAC</th><th>Vendor</th><th>Score</th><th>Ch</th><th>RSSI</th><th>Pkts/s</th><th>KB/s</th><th>Steady</th><th>Action</th>"
 "</tr></thead><tbody id='cam_tbl' class='mono'></tbody></table></div></div>"
-"<div class='card'><h2>Kinematic RF Shadow &amp; Tracker Detector</h2>"
-"<div style='color:var(--mut);font-size:12px;margin-bottom:8px'>Detects AirTags, SmartTags, Tiles, Google FMDN, and Wi-Fi probe fingerprints traveling with you across distinct GPS cells (&gt;150 m).</div>"
+"<div class='card'><h2>Kinematic RF Shadow, Covert TSCM &amp; Trackers</h2>"
+"<div id='sh_banner' style='color:var(--mut);font-size:12px;margin-bottom:8px'>Detects AirTags/SmartTags/Tiles/FMDN (WITH OWNER vs AWAY!), Meta glasses, PLAUD recorders, skimmers, Flock/Raven BLE, &amp; GPS-free RF-stop stalkers.</div>"
 "<div style='overflow-x:auto'><table><thead><tr>"
-"<th>Kind</th><th>MAC</th><th>Score</th><th>Cells</th><th>Span</th><th>RSSI</th><th>Seen</th><th>Action</th>"
+"<th>Kind / Tag</th><th>MAC</th><th>Conf / Owner</th><th>Score</th><th>Stops</th><th>Span</th><th>RSSI</th><th>Action</th>"
 "</tr></thead><tbody id='sh_tbl' class='mono'></tbody></table></div></div></div>"
 
 "<div id='p5' class='pane'><div class='grid'>"
@@ -157,6 +157,7 @@ static const char INDEX_HTML[] =
 "<div class='btns'>"
 "<a class='btn' href='/api/export.kml' download='ghostwatch_map.kml'>Download 3D Google Earth KML</a>"
 "<a class='btn' href='/api/export.geojson' download='ghostwatch_map.geojson'>Download GeoJSON</a>"
+"<a class='btn' href='/api/export.wigle' download='ghostwatch_wigle.csv'>Download WiGLE CSV</a>"
 "<a class='btn' href='/api/emitters' target='_blank'>Raw Emitters JSON</a></div></div>"
 "<div class='card'><h2>Detector Threshold Tuning</h2>"
 "<div class='btns'>"
@@ -261,7 +262,8 @@ static const char INDEX_HTML[] =
 "document.getElementById('btn_sentry').textContent=d.csi.arm?'Disarm Sentry':'Arm Sentry (5s)';"
 "document.getElementById('csi_kv').innerHTML=`<span>Multi-Path Lock</span><span>${d.csi.tgt||0}/4 TX (${d.csi.lk?d.csi.mac+' '+d.csi.rssi+'dBm':'Scanning...'})</span>`"
 "+`<span>Quality / Rate</span><span>Rel ${d.csi.rel||0}% &bull; ${d.csi.sps||0} Hz (${d.csi.rx} rx)</span>`"
-"+`<span>4-Feature DSP</span><span>Amp ${d.csi.amp||0} &bull; Phase ${d.csi.phs||0} &bull; Corr ${d.csi.cor||0} (Thr ${d.csi.thr})</span>`;"
+"+`<span>4-Feature DSP</span><span>Amp ${d.csi.amp||0} &bull; Phase ${d.csi.phs||0} &bull; Corr ${d.csi.cor||0} (Thr ${d.csi.thr})</span>`"
+"+(d.csi.paths&&d.csi.paths.length?`<span>SCOPE Paths</span><span>${d.csi.paths.map(p=>p.id+':'+p.sc+'%').join(' | ')}</span>`:'');"
 "document.getElementById('br_tbl').innerHTML=(d.csi.br_log||[]).slice().reverse().map((b,i)=>`<tr><td>#${d.csi.br_log.length-i}</td><td>${b.t}s</td><td>${b.sc}/100</td></tr>`).join('')||'<tr><td colspan=3 style=color:var(--mut)>No sentry breaches logged</td></tr>';"
 "if(d.fox&&d.fox.on){const p=Math.max(0,Math.min(100,(d.fox.rssi+100)*1.6));"
 "document.getElementById('fox_box').innerHTML=`LOCKED: <strong>${d.fox.lbl}</strong> ${d.fox.mac} &bull; RSSI <strong>${d.fox.rssi} dBm</strong> (Peak ${d.fox.pk} dBm, ${d.fox.pps} pkt/s)`;"
@@ -271,10 +273,16 @@ static const char INDEX_HTML[] =
 "`<tr><td>${c.mac}</td><td>${c.v}${c.hid?' (HID)':''}</td><td><span class='pill p-${c.sc>=70?'CRITICAL':c.sc>=50?'WARNING':'NOMINAL'}'>${c.sc}</span></td>`"
 "+`<td>${c.ch}</td><td>${c.rssi}</td><td>${c.pps}</td><td>${c.kbps}</td><td>${c.st}s</td>`"
 "+`<td><button onclick=\"cmd('fox_mac','${c.mac}')\">Hunt</button></td></tr>`).join('')||'<tr><td colspan=9 style=color:var(--mut)>Scanning Wi-Fi data streams &amp; camera OUIs...</td></tr>';"
-"document.getElementById('sh_tbl').innerHTML=(d.sh.list||[]).map(s=>"
-"`<tr><td>${s.k}</td><td>${s.mac}</td><td><span class='pill p-${s.sc>=70?'CRITICAL':s.sc>=45?'WARNING':'NOMINAL'}'>${s.sc}</span></td>`"
-"+`<td>${s.c}</td><td>${s.sp.toFixed(0)}m</td><td>${s.rssi}</td><td>${s.n}</td>`"
-"+`<td><button onclick=\"cmd('fox_mac','${s.mac}')\">Hunt</button></td></tr>`).join('')||'<tr><td colspan=8 style=color:var(--mut)>Monitoring BLE trackers &amp; Wi-Fi probes...</td></tr>';"
+"const sbEl=document.getElementById('sh_banner');"
+"if(d.sh.spam){sbEl.innerHTML=`<span class='pill p-CRITICAL'>BLE SPAM FLOOD (${d.sh.spam_n}/5s)</span> Suppressing fake BLE tag flood while preserving real detections.`;}else{"
+"sbEl.innerHTML=`RF Stops: <strong>${d.sh.cell}</strong> &bull; Trackers: <strong>${d.sh.trk}</strong> (AWAY: <strong style='color:var(--crit)'>${d.sh.away||0}</strong>) &bull; Covert TSCM: <strong style='color:var(--warn)'>${d.sh.tscm||0}</strong>`;}"
+"document.getElementById('sh_tbl').innerHTML=(d.sh.list||[]).map(s=>{"
+"const ow=s.ow&&s.ow!=='-'?` <span class='pill p-${s.ow==='AWAY!'?'CRITICAL':'ADVISORY'}'>${s.ow}</span>`:'';"
+"const cf=`<span class='pill p-${s.cf==='HIGH'?'CRITICAL':s.cf==='MED'?'WARNING':'NOMINAL'}'>${s.cf||'MED'}</span>`;"
+"return `<tr><td>${s.k}${s.det?' ('+s.det+')':''}</td><td>${s.mac}</td><td>${cf}${ow}</td>`"
+"+`<td><span class='pill p-${s.sc>=70?'CRITICAL':s.sc>=45?'WARNING':'NOMINAL'}'>${s.sc}</span></td>`"
+"+`<td>${s.c}</td><td>${s.sp.toFixed(0)}m</td><td>${s.rssi}</td>`"
+"+`<td><button onclick=\"cmd('fox_mac','${s.mac}')\">Hunt</button></td></tr>`;}).join('')||'<tr><td colspan=8 style=color:var(--mut)>Monitoring BLE trackers, covert TSCM gear &amp; Wi-Fi probes...</td></tr>';"
 "document.getElementById('zn_tbl').innerHTML=((d.zn&&d.zn.list)||[]).map(z=>"
 "`<tr><td>${z.n}</td><td>${z.p}%</td><td><button onclick=\"cmd('zone_del','${z.n}')\">Del</button></td></tr>`).join('')||'<tr><td colspan=3 style=color:var(--mut)>No saved RF zones yet (save one indoors!)</td></tr>';"
 "document.getElementById('map_kv').innerHTML=`<span>Recorded GPS Points</span><span>${d.geo_n}</span>`+`<span>Geo Cells Visited</span><span>${d.sh.cell}</span>`+`<span>Anchor / Jam Thresh</span><span>${d.cfg.mv}m / +${d.cfg.jm}dB</span>`;"
@@ -418,17 +426,30 @@ static esp_err_t handle_api_status(httpd_req_t *req)
     for (int i = 0; i < CSI_SUBCARRIERS_VIS && pos + 6 < cap; i++) {
         pos += (size_t)snprintf(buf + pos, cap - pos, "%s%u", i ? "," : "", t->csi.subcarrier_amp[i]);
     }
+    pos += (size_t)snprintf(buf + pos, cap - pos, "],\"paths\":[");
+    bool first_p = true;
+    for (int i = 0; i < CSI_MAX_TARGETS && pos + 64 < cap; i++) {
+        if (t->csi.path_id[i] == 0) continue;
+        pos += (size_t)snprintf(buf + pos, cap - pos, "%s{\"id\":\"%04X\",\"sc\":%u,\"rssi\":%d,\"rel\":%u}",
+            first_p ? "" : ",", (unsigned)t->csi.path_id[i], (unsigned)t->csi.path_score[i],
+            (int)t->csi.path_rssi[i], (unsigned)t->csi.path_rel[i]);
+        first_p = false;
+    }
 
-    /* RF Shadow Detector */
+    /* RF Shadow, Covert TSCM & Tracker Detector */
     pos += (size_t)snprintf(buf + pos, cap - pos,
-        "]},\"sh\":{\"sus\":%u,\"trk\":%u,\"cell\":%u,\"list\":[",
-        t->shadows.suspect_count, t->shadows.tracker_count, t->shadows.current_cell_id);
-    for (uint8_t i = 0; i < t->shadows.count && i < 16 && pos + 130 < cap; i++) {
+        "]},\"sh\":{\"sus\":%u,\"trk\":%u,\"away\":%u,\"tscm\":%u,\"spam\":%s,\"spam_n\":%u,\"cell\":%u,\"list\":[",
+        t->shadows.suspect_count, t->shadows.tracker_count, t->shadows.away_tracker_count,
+        t->shadows.tscm_count, t->shadows.ble_spam_flood ? "true" : "false",
+        (unsigned)t->shadows.ble_spam_5s, t->shadows.current_cell_id);
+    for (uint8_t i = 0; i < t->shadows.count && i < 16 && pos + 180 < cap; i++) {
         const shadow_device_t *sd = &t->shadows.devices[i];
         pos += (size_t)snprintf(buf + pos, cap - pos,
-            "%s{\"k\":\"%s\",\"mac\":\"%02X:%02X:%02X:%02X:%02X:%02X\","
+            "%s{\"k\":\"%s\",\"cf\":\"%s\",\"ow\":\"%s\",\"det\":\"%s\",\"mac\":\"%02X:%02X:%02X:%02X:%02X:%02X\","
             "\"sc\":%u,\"c\":%u,\"sp\":%.0f,\"rssi\":%d,\"n\":%lu}",
             i ? "," : "", shadow_kind_name(sd->kind),
+            shadow_conf_name(sd->confidence), shadow_owner_name(sd->owner_state),
+            sd->detail[0] ? sd->detail : "",
             sd->last_mac[0], sd->last_mac[1], sd->last_mac[2],
             sd->last_mac[3], sd->last_mac[4], sd->last_mac[5],
             sd->suspicion_score, sd->distinct_cells, sd->max_span_m,
@@ -573,6 +594,19 @@ static esp_err_t handle_export_geojson(httpd_req_t *req)
     return res;
 }
 
+static esp_err_t handle_export_wigle(httpd_req_t *req)
+{
+    ghostwatch_telemetry_t *t = (ghostwatch_telemetry_t *)malloc(sizeof(*t));
+    if (!t) {
+        httpd_resp_send_500(req);
+        return ESP_FAIL;
+    }
+    ghostwatch_get_telemetry(t);
+    esp_err_t res = geo_export_send_wigle(req, &t->gnss, &t->rf);
+    free(t);
+    return res;
+}
+
 static esp_err_t handle_api_cmd(httpd_req_t *req)
 {
     char query[128] = {0};
@@ -638,7 +672,7 @@ esp_err_t web_ui_init(void)
 {
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.stack_size = 6144;
-    cfg.max_uri_handlers = 8;
+    cfg.max_uri_handlers = 10;
     cfg.lru_purge_enable = true;
 
     esp_err_t err = httpd_start(&s_httpd, &cfg);
@@ -652,6 +686,7 @@ esp_err_t web_ui_init(void)
     static const httpd_uri_t uri_emitters = { .uri = "/api/emitters",       .method = HTTP_GET,  .handler = handle_api_emitters };
     static const httpd_uri_t uri_kml      = { .uri = "/api/export.kml",     .method = HTTP_GET,  .handler = handle_export_kml };
     static const httpd_uri_t uri_geojson  = { .uri = "/api/export.geojson", .method = HTTP_GET,  .handler = handle_export_geojson };
+    static const httpd_uri_t uri_wigle    = { .uri = "/api/export.wigle",   .method = HTTP_GET,  .handler = handle_export_wigle };
     static const httpd_uri_t uri_cmd      = { .uri = "/api/cmd",            .method = HTTP_POST, .handler = handle_api_cmd };
 
     httpd_register_uri_handler(s_httpd, &uri_root);
@@ -659,6 +694,7 @@ esp_err_t web_ui_init(void)
     httpd_register_uri_handler(s_httpd, &uri_emitters);
     httpd_register_uri_handler(s_httpd, &uri_kml);
     httpd_register_uri_handler(s_httpd, &uri_geojson);
+    httpd_register_uri_handler(s_httpd, &uri_wigle);
     httpd_register_uri_handler(s_httpd, &uri_cmd);
 
     ESP_LOGI(TAG, "Tactical Web UI v2 ready at http://192.168.4.1");
