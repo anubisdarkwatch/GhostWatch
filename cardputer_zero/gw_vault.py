@@ -28,6 +28,7 @@ class VaultHit:
     mac: str
     channel: int
     rssi: int
+    conf: int = 2  # 1=LOW, 2=MED, 3=HIGH per-signature confidence
 
 
 @dataclass
@@ -53,32 +54,53 @@ class VaultState:
     rayhunter: RayhunterStatus = field(default_factory=RayhunterStatus)
 
 
-CAM_OUI_SET = {
+HIGH_CAM_OUI_SET = {
     "2C:AA:8E", "7C:78:B2", "D0:3F:27", "28:57:BE", "4C:BD:8F", "BC:AD:28",
-    "3C:EF:8C", "A0:BD:1D", "E0:50:8B", "D8:1F:12", "10:D5:61", "50:8A:06",
-    "EC:71:DB", "B4:6D:83", "F4:B8:5E", "00:40:8C", "AC:CC:8E", "00:62:6E",
+    "3C:EF:8C", "A0:BD:1D", "E0:50:8B", "EC:71:DB", "B4:6D:83", "F4:B8:5E",
+    "00:40:8C", "AC:CC:8E", "00:62:6E", "34:3E:A4", "50:DC:E7", "9C:3D:CF",
+}
+LOW_CAM_OUI_SET = {
+    "D8:1F:12", "10:D5:61", "50:8A:06",
     "24:0A:C4", "DC:DA:0C", "58:8C:81", "A4:CF:12", "30:AE:A4", "7C:9E:BD",
 }
+SONOS_OUI_SET = {"00:0E:58", "5C:AA:FD", "94:9F:3E", "B8:E9:37"}
 
 
-def classify_tscm(em: EmitterItem) -> Optional[str]:
+def classify_tscm(em: EmitterItem) -> Tuple[Optional[str], int]:
+    """Returns (tag, confidence 1..3) using IEEE OUIs & covert device signatures."""
     mac_u = em.mac.upper()
-    if mac_u.startswith("00:13:37"):
-        return "PINEAP"
+    oui = mac_u[:8]
+    if oui == "00:13:37":
+        return "HACK", 3
+    if oui in SONOS_OUI_SET:
+        return "MIC", 2
+
     low = em.label.lower()
-    if any(k in low for k in ("flock", "alpr", "penguin")):
-        return "ALPR"
-    if any(k in low for k in ("axon", "bodycam", "taser", "watchguard", "mototrbo")):
-        return "BODYCAM"
-    if any(k in low for k in ("pineapple", "karma")):
-        return "PINEAP"
+    if any(k in low for k in ("flock", "alpr", "penguin", "pigvision", "genetec", "redflex")):
+        return "ALPR", 3
+    if any(k in low for k in ("axon", "ab2-", "ab3-", "ab4-", "bodycam", "bodyworn", "taser", "vievu", "watchguard", "zepcam")):
+        return "BODYCAM", 3
+    if any(k in low for k in ("ray-ban", "spectacles")):
+        return "META", 3
+    if any(k in low for k in ("plaud", "voicerec")):
+        return "REC", 3
+    if any(low.startswith(k) for k in ("hc-05", "hc-06", "hc-03", "rn42", "bt04-a")):
+        return "SKIM", 3
+    if any(k in low for k in ("pineapple", "karma", "pwned", "pwnagotchi", "flipper", "ghostesp", "wardrive")):
+        return "HACK", 3
+    if any(k in low for k in ("googlehome", "sonos")):
+        return "MIC", 2
     if any(k in low for k in ("airtag", "tile", "smarttag", "fmdn")):
-        return "TRACKER"
-    if mac_u[:8] in CAM_OUI_SET:
-        return "HIDCAM" if em.hidden else "CAM"
+        return "TRACKER", 3
+    if any(k in low for k in ("wyze", "hikvision", "dahua", "reolink", "blink", "verkada", "insta360", "ipc_", "cam_")):
+        return "CAM", 3
+    if oui in HIGH_CAM_OUI_SET:
+        return ("HIDCAM" if em.hidden else "CAM"), 3
+    if oui in LOW_CAM_OUI_SET:
+        return ("HIDCAM" if em.hidden else "CAM"), 1
     if em.hidden and em.rssi >= -54:
-        return "HIDHOT"
-    return None
+        return "HIDHOT", 2
+    return None, 0
 
 
 class OrbicRayhunterPoller:
@@ -189,23 +211,25 @@ class VaultEngine:
         self.state.evil_twins.clear()
         self.state.sweep_hits.clear()
 
-    def update(self, gw: GhostWatchState) -> None:
+    def update(self, gw: GhostWatchState, is_ignored_fn=None) -> None:
         hits: List[VaultHit] = []
         sweep: List[VaultHit] = []
         twins: List[Tuple[str, str, str]] = list(self.state.evil_twins)
         seen_twin_ssids = {t[0] for t in twins}
 
         for em in gw.emitters:
-            tag = classify_tscm(em)
+            if is_ignored_fn and is_ignored_fn(em.mac):
+                continue
+            tag, conf = classify_tscm(em)
             if tag:
-                hits.append(VaultHit(tag=tag, label=em.label, mac=em.mac, channel=em.channel, rssi=em.rssi))
+                hits.append(VaultHit(tag=tag, label=em.label, mac=em.mac, channel=em.channel, rssi=em.rssi, conf=conf))
 
             if self.state.room_locked:
                 mac_u = em.mac.upper()
                 if mac_u not in self.room_base:
-                    sweep.append(VaultHit(tag="NEW", label=em.label, mac=em.mac, channel=em.channel, rssi=em.rssi))
+                    sweep.append(VaultHit(tag="NEW", label=em.label, mac=em.mac, channel=em.channel, rssi=em.rssi, conf=3))
                 elif em.rssi >= -52:
-                    sweep.append(VaultHit(tag="HOT", label=em.label, mac=em.mac, channel=em.channel, rssi=em.rssi))
+                    sweep.append(VaultHit(tag="HOT", label=em.label, mac=em.mac, channel=em.channel, rssi=em.rssi, conf=3))
 
             if em.proto == "WiFi" and not em.hidden and em.label and em.label != "<hidden>":
                 oui = em.mac.upper()[:8]
@@ -216,6 +240,7 @@ class VaultEngine:
                     twins.append((em.label, prev, oui))
                     seen_twin_ssids.add(em.label)
 
+        hits.sort(key=lambda h: (h.conf, h.rssi), reverse=True)
         self.state.tscm_hits = hits[:16]
         self.state.sweep_hits = sweep[:16]
         self.state.evil_twins = twins[:8]

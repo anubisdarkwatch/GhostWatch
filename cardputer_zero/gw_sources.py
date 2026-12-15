@@ -167,6 +167,14 @@ class GhostBoardLink:
                                 break
                         if matched:
                             self._ser = ser
+                            # Automatically sync ESP32-C6 UTC clock from Cardputer Zero Linux clock
+                            try:
+                                ep = int(time.time())
+                                if ep > 1700000000:
+                                    ser.write(f"CMD:TIME:{ep}\n".encode("utf-8"))
+                                    ser.flush()
+                            except Exception:
+                                pass
                             with self.lock:
                                 self.state.board_connected = True
                                 self.state.board_port = p
@@ -304,6 +312,13 @@ class GhostBoardLink:
                         s.csi_amp = int(f[19])
                         s.csi_phase = int(f[20])
                         s.csi_corr = int(f[21])
+                    if len(f) >= 23 and ":" in f[22]:
+                        parts = f[22].split(":")
+                        if len(parts) == 4:
+                            try:
+                                s.csi_path_sc = [int(x) for x in parts]
+                            except ValueError:
+                                pass
                     s.board_last_rx = now
             elif "$FX," in line:
                 f = line.split("$FX,", 1)[1].split(",")

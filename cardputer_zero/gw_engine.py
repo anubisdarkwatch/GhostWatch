@@ -152,6 +152,8 @@ class GhostWatchState:
     csi_amp: int = 0
     csi_phase: int = 0
     csi_corr: int = 0
+    csi_view: int = 0  # 0=GRAPH, 1=SCOPE (4-path radar)
+    csi_path_sc: List[int] = field(default_factory=lambda: [0, 0, 0, 0])
     sentry_state: int = 0  # 0=disarmed, 1..5=arming, 10=armed, 11=BREACH
     breach_cnt: int = 0
     breach_log: List[Tuple[int, int]] = field(default_factory=list)  # (uptime_s, peak)
@@ -177,11 +179,14 @@ class GhostWatchState:
     drone_cnt: int = 0
     shadow_cnt: int = 0
 
-    # Controls
+    # Controls & OPSEC
     sim_mode: str = "off"
     ap_on: bool = True
     led_mode: str = "normal"
     geiger_audio: bool = True
+    privacy_mode: bool = False
+    watch_hit: bool = False
+    watch_hit_label: str = ""
     uptime_s: int = 0
 
 

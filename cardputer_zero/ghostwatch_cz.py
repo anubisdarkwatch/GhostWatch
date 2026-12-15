@@ -34,6 +34,7 @@ from gw_engine import (
     ShadowSuspect,
     StandaloneEngine,
 )
+from gw_opsec import OpsecStore
 from gw_sources import GhostBoardLink, LinuxGpsReader, LinuxRfScanner, SpeakerGeiger
 from gw_ui import CONTROL_ITEMS, GhostWatchUI, H, W, image_to_rgb565
 from gw_vault import VaultEngine
@@ -52,9 +53,16 @@ KEY_MAP = {
     6: "TAB_4",    # 5
     7: "TAB_5",    # 6
     8: "TAB_6",    # 7
+    9: "DIGIT_8",  # 8
+    10: "DIGIT_9", # 9
+    11: "DIGIT_0", # 0
+    14: "BACKSPACE",
     15: "NEXT",    # TAB
     16: "QUIT",    # Q
+    17: "WATCH",   # W
     19: "RECAL",   # R
+    23: "IGNORE",  # I
+    25: "PRIVACY", # P
     28: "ENTER",   # ENTER
     30: "KEY_A",   # A (Konami)
     31: "SIM",     # S
@@ -65,6 +73,7 @@ KEY_MAP = {
     44: "ZONE",    # Z
     45: "STOP",    # X
     46: "CLEAR",   # C
+    47: "VIEW",    # V (CSI Graph/Scope)
     48: "KEY_B",   # B (Konami)
     50: "MUTE",    # M
     51: "PREV",    # , (<)
@@ -180,6 +189,11 @@ class GhostWatchApp:
         self.rf_scan = LinuxRfScanner()
         self.gps = LinuxGpsReader(skip_port_fn=lambda: self.state.board_port if self.state.board_connected else "")
         self.vault = VaultEngine(self.lock)
+        self.opsec = OpsecStore()
+
+        self.pin_mode: Optional[str] = "lock" if self.opsec.pin_enabled else None
+        self.pin_buf: str = ""
+        self.pin_err: str = ""
 
         self.page = 0
         self.fox_cursor = 0
@@ -233,8 +247,19 @@ class GhostWatchApp:
                     merged = list(wifi) + list(ble)
                     merged.sort(key=lambda x: (x.cam_score, x.rssi), reverse=True)
                     self.state.emitters = merged[:24]
+                # Watchlist alert evaluation
+                prev_w = self.state.watch_hit
+                self.state.watch_hit = False
+                self.state.watch_hit_label = ""
+                for em in self.state.emitters:
+                    if self.opsec.is_watched(em.mac):
+                        self.state.watch_hit = True
+                        self.state.watch_hit_label = em.label
+                        break
+                if self.state.watch_hit and not prev_w:
+                    self.set_toast(f"WATCH HIT: {self.state.watch_hit_label}", 3.5)
                 if self.in_vault:
-                    self.vault.update(self.state)
+                    self.vault.update(self.state, is_ignored_fn=self.opsec.is_ignored)
 
             self.geiger.maybe_click(
                 self.state.geiger_audio,
@@ -242,7 +267,55 @@ class GhostWatchApp:
                 self.state.fox_rssi,
             )
 
+    def _handle_pin_action(self, act: str) -> None:
+        digit_map = {
+            "TAB_0": "1", "TAB_1": "2", "TAB_2": "3", "TAB_3": "4",
+            "TAB_4": "5", "TAB_5": "6", "TAB_6": "7",
+            "DIGIT_8": "8", "DIGIT_9": "9", "DIGIT_0": "0",
+        }
+        if act in digit_map:
+            self.pin_err = ""
+            if len(self.pin_buf) < 4:
+                self.pin_buf += digit_map[act]
+            if len(self.pin_buf) == 4:
+                if self.pin_mode == "lock":
+                    res = self.opsec.check_pin(self.pin_buf)
+                    if res == "OK":
+                        self.pin_mode = None
+                        self.pin_buf = ""
+                    elif res in ("DURESS", "AUTOWIPE"):
+                        # Silent wipe: reload wiped zones & clear volatile state seamlessly
+                        self.engine.zone_store.load()
+                        self.state.zone_saved_cnt = len(self.engine.zone_store.zones)
+                        self.state.zone_name = ""
+                        self.engine.clear_breaches(self.state)
+                        self.vault.clear()
+                        self.pin_mode = None
+                        self.pin_buf = ""
+                    else:
+                        self.pin_err = f"Wrong PIN ({self.opsec.wrong_attempts}/10)"
+                        self.pin_buf = ""
+                elif self.pin_mode == "set_pin":
+                    self.opsec.set_pin(self.pin_buf)
+                    self.pin_mode = None
+                    self.pin_buf = ""
+                    self.set_toast("Boot Security PIN ENABLED")
+                elif self.pin_mode == "set_duress":
+                    self.opsec.set_duress_pin(self.pin_buf)
+                    self.pin_mode = None
+                    self.pin_buf = ""
+                    self.set_toast("Duress PIN ARMED (silent wipe)")
+        elif act == "BACKSPACE" and self.pin_buf:
+            self.pin_buf = self.pin_buf[:-1]
+        elif act == "ESC" and self.pin_mode != "lock":
+            self.pin_mode = None
+            self.pin_buf = ""
+            self.set_toast("PIN setup cancelled")
+
     def handle_action(self, act: str) -> None:
+        if self.pin_mode is not None:
+            self._handle_pin_action(act)
+            return
         if self.in_vault:
             self._handle_vault_action(act)
             return
@@ -280,6 +353,24 @@ class GhostWatchApp:
             if act == "MUTE":
                 st.geiger_audio = not st.geiger_audio
                 self.set_toast(f"Geiger speaker: {'ON' if st.geiger_audio else 'MUTED'}")
+                return
+            if act == "PRIVACY":
+                st.privacy_mode = not st.privacy_mode
+                self.set_toast("Privacy Mode: MAC/SSID MASKED" if st.privacy_mode else "Privacy Mode: OFF")
+                return
+            if act == "VIEW" and self.page == 3:
+                st.csi_view = (st.csi_view + 1) % 2
+                self.set_toast("CSI View: 4-Path SCOPE" if st.csi_view == 1 else "CSI View: GRAPH")
+                return
+            if act == "WATCH" and self.page == 4 and st.emitters:
+                em = st.emitters[max(0, min(len(st.emitters) - 1, self.fox_cursor))]
+                added = self.opsec.toggle_watch(em.mac)
+                self.set_toast("Added to WATCH list!" if added else "Removed from WATCH list")
+                return
+            if act == "IGNORE" and self.page == 4 and st.emitters:
+                em = st.emitters[max(0, min(len(st.emitters) - 1, self.fox_cursor))]
+                added = self.opsec.toggle_ignore(em.mac)
+                self.set_toast("Added to IGNORE list" if added else "Removed from IGNORE list")
                 return
             if act == "SIM":
                 self._cycle_sim(st)
@@ -406,6 +497,27 @@ class GhostWatchApp:
         elif key == "geiger":
             st.geiger_audio = not st.geiger_audio
             self.set_toast(f"Geiger speaker: {'ON' if st.geiger_audio else 'MUTED'}")
+        elif key == "privacy":
+            st.privacy_mode = not st.privacy_mode
+            self.set_toast("Privacy Mode: MASKED" if st.privacy_mode else "Privacy Mode: OFF")
+        elif key == "wigle":
+            p, cnt = self.opsec.export_wigle_csv(st)
+            if p:
+                self.set_toast(f"WiGLE CSV saved ({cnt} rows)", 3.0)
+            else:
+                self.set_toast("WiGLE CSV export failed", 2.5)
+        elif key == "pin":
+            if self.opsec.pin_enabled:
+                self.opsec.clear_pins()
+                self.set_toast("Security & Duress PINs cleared")
+            else:
+                self.pin_mode = "set_pin"
+                self.pin_buf = ""
+                self.pin_err = ""
+        elif key == "duress":
+            self.pin_mode = "set_duress"
+            self.pin_buf = ""
+            self.pin_err = ""
         elif key == "ap":
             if st.board_connected:
                 st.ap_on = not st.ap_on
@@ -488,6 +600,10 @@ class GhostWatchApp:
 
     def render_frame(self):
         with self.lock:
+            if self.pin_mode is not None:
+                return self.ui.render_pin_screen(
+                    self.pin_mode, len(self.pin_buf), self.pin_err
+                )
             active_toast = self.toast if time.monotonic() < self.toast_until else ""
             if self.in_vault:
                 if self.vault.state.blackout:
@@ -506,6 +622,7 @@ class GhostWatchApp:
                 shadow_cursor=self.shadow_cursor,
                 ctrl_cursor=self.ctrl_cursor,
                 toast=active_toast,
+                opsec=self.opsec,
             )
 
 
@@ -668,10 +785,12 @@ def run_preview() -> None:
 
     tk_key_map = {
         "Escape": "ESC", "q": "QUIT", "1": "TAB_0", "2": "TAB_1", "3": "TAB_2",
-        "4": "TAB_3", "5": "TAB_4", "6": "TAB_5", "7": "TAB_6", "Tab": "NEXT",
-        "Left": "PREV", "Right": "NEXT", "Up": "UP", "Down": "DOWN",
+        "4": "TAB_3", "5": "TAB_4", "6": "TAB_5", "7": "TAB_6",
+        "8": "DIGIT_8", "9": "DIGIT_9", "0": "DIGIT_0", "BackSpace": "BACKSPACE",
+        "Tab": "NEXT", "Left": "PREV", "Right": "NEXT", "Up": "UP", "Down": "DOWN",
         "Return": "ENTER", "space": "ENTER", "s": "SIM", "z": "ZONE",
         "m": "MUTE", "r": "RECAL", "c": "CLEAR", "x": "STOP",
+        "v": "VIEW", "p": "PRIVACY", "w": "WATCH", "i": "IGNORE",
         "b": "KEY_B", "a": "KEY_A",
     }
 

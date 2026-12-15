@@ -47,13 +47,13 @@ PAGE_NAMES = (
     "CONTROL",
 )
 PAGE_HINTS = (
-    "1-7:Tab  </>:Page  S:Sim  Z:Zone  Q:Quit",
-    "1-7:Tab  </>:Page  S:Sim  R:Reset  Q:Quit",
-    "1-7:Tab  </>:Page  Z/Ent:SaveZone  S:Sim",
-    "Ent:Arm/Disarm  R:Recal  C:Clear  </>:Page",
-    "Up/Dn:Sel  Ent:Lock  M:Mute  X:Stop",
-    "Up/Dn:Sel  Ent:Foxhunt  S:DroneSim",
-    "Up/Dn:Move  Ent:Toggle/Run  </>:Page",
+    "1-7:Tab  </>:Page  S:Sim  Z:Zone  P:Priv",
+    "1-7:Tab  </>:Page  S:Sim  R:Reset  P:Priv",
+    "1-7:Tab  </>:Page  Z/Ent:SaveZone  P:Priv",
+    "Ent:Arm  V:Scope  R:Cal  C:Clr  P:Priv",
+    "Up/Dn:Sel  Ent:Hunt  W:Watch  I:Ign  X:Stop",
+    "Up/Dn:Sel  Ent:Foxhunt  S:DroneSim  P:Priv",
+    "Up/Dn:Move  Ent:Toggle/Run  P:Priv",
 )
 
 CONTROL_ITEMS = (
@@ -61,6 +61,10 @@ CONTROL_ITEMS = (
     ("zone", "Save RF Fingerprint Zone"),
     ("sentry", "CSI Perimeter Sentry"),
     ("geiger", "Geiger Speaker Audio"),
+    ("privacy", "Privacy / Filming Mode"),
+    ("wigle", "Export WiGLE v1.4 CSV"),
+    ("pin", "Boot Security PIN"),
+    ("duress", "Silent Duress PIN"),
     ("ap", "Ghost Board SoftAP"),
     ("led", "Ghost Board LED Mode"),
     ("rebase", "Reset RF / GNSS Baseline"),
@@ -297,6 +301,7 @@ class GhostWatchUI:
         shadow_cursor: int = 0,
         ctrl_cursor: int = 0,
         toast: str = "",
+        opsec=None,
     ) -> Image.Image:
         img = Image.new("RGB", (W, H), BG)
         d = ImageDraw.Draw(img)
@@ -312,11 +317,11 @@ class GhostWatchUI:
         elif page == 3:
             self._draw_sentry(d, st)
         elif page == 4:
-            self._draw_foxhunt(d, st, fox_cursor)
+            self._draw_foxhunt(d, st, fox_cursor, opsec=opsec)
         elif page == 5:
             self._draw_drones_shadow(d, st, shadow_cursor)
         else:
-            self._draw_control(d, st, ctrl_cursor)
+            self._draw_control(d, st, ctrl_cursor, opsec=opsec)
 
         self._draw_bottombar(d, page, toast)
         return img
@@ -333,8 +338,12 @@ class GhostWatchUI:
         else:
             x = 84 + self._pill(d, 82, 2, "STANDALONE", BG, CYAN, self.f_xs, pad_x=4, h=13)
 
-        # Zone or Sim indicator
-        if st.zone_conflict:
+        # Zone, Sim, Privacy, or Watchlist indicator
+        if st.privacy_mode:
+            self._pill(d, x + 2, 2, "PRIV", WHITE, PURPLE, self.f_xs, pad_x=4, h=13)
+        elif st.watch_hit:
+            self._pill(d, x + 2, 2, "WATCH!", BG, AMBER, self.f_xs, pad_x=4, h=13)
+        elif st.zone_conflict:
             self._pill(d, x + 2, 2, f"ZN:{self._clip(st.zone_name, 7)}!", WHITE, RED, self.f_xs, pad_x=4, h=13)
         elif st.sim_mode != "off":
             self._pill(d, x + 2, 2, f"SIM:{st.sim_mode.upper()[:6]}", BG, AMBER, self.f_xs, pad_x=4, h=13)
@@ -561,47 +570,79 @@ class GhostWatchUI:
         bcol = RED if st.breach_cnt > 0 else MUTED
         d.text((228, 24), f"BREACH:{st.breach_cnt}", fill=bcol, font=self.f_mono_b)
 
-        # Motion Sparkline Graph
+        # Motion Sparkline Graph OR 4-Path Spatial SCOPE Radar
         gx0, gy0, gx1, gy1 = 6, 43, 314, 125
-        d.rounded_rectangle([gx0, gy0, gx1, gy1], radius=5, fill=PANEL, outline=RED if st.sentry_state == 11 else BORDER)
+        d.rounded_rectangle([gx0, gy0, gx1, gy1], radius=5, fill=PANEL, outline=RED if (st.sentry_state == 11 or st.csi_presence) else BORDER)
 
-        # Mode + Multi-Path DSP stats inside top of graph
-        mode_tag = "WiFi6-CSI" if st.board_connected else "AP-RSSI"
-        if st.board_connected and st.csi_targets > 0:
-            st_lbl = ("CAL", "LOW", "STILL", "MAYBE", "MOTION")[min(4, max(0, st.csi_state))]
-            dsp_txt = (
-                f"T:{st.csi_targets} R:{st.csi_rel}%  A:{st.csi_amp} P:{st.csi_phase} C:{st.csi_corr}"
-                if st.csi_state != 0
-                else f"CAL {st.csi_cal_pct}% ({st.csi_targets} TX)"
-            )
-            d.text((gx0 + 6, gy0 + 4), dsp_txt, fill=AMBER if st.csi_state == 0 else CYAN, font=self.f_xs)
-            if st.csi_presence:
-                self._pill(d, gx1 - 122, gy0 + 3, "PRESENCE", WHITE, RED, self.f_xs, pad_x=4, h=11)
-            else:
-                d.text((gx1 - 108, gy0 + 4), st_lbl, fill=EMERALD if st.csi_state == 2 else AMBER, font=self.f_xs)
-        d.text((gx1 - 56, gy0 + 4), mode_tag, fill=MUTED, font=self.f_xs)
+        if st.csi_view == 1:
+            # 4-Quadrant Multi-Path Spatial Radar (SCOPE)
+            cx, cy, rad = gx0 + 62, (gy0 + gy1) // 2, 34
+            d.ellipse([cx - rad, cy - rad, cx + rad, cy + rad], outline=BORDER)
+            d.ellipse([cx - rad // 2, cy - rad // 2, cx + rad // 2, cy + rad // 2], outline=(24, 38, 58))
+            d.line([cx - rad, cy, cx + rad, cy], fill=(24, 38, 58))
+            d.line([cx, cy - rad, cx, cy + rad], fill=(24, 38, 58))
+            d.ellipse([cx - 3, cy - 3, cx + 3, cy + 3], fill=CYAN)
+            d.text((gx0 + 6, gy0 + 4), "SCOPE", fill=CYAN, font=self.f_xs)
 
-        # Threshold dashed line
-        ty = int((gy1 - 4) - (st.csi_thresh / 100.0) * (gy1 - gy0 - 10))
-        for xx in range(gx0 + 6, gx1 - 6, 8):
-            d.line([xx, ty, min(xx + 4, gx1 - 6), ty], fill=AMBER, width=1)
+            dirs = ((-1, -1), (1, -1), (-1, 1), (1, 1))
+            for i in range(4):
+                sc = st.csi_path_sc[i] if i < len(st.csi_path_sc) else 0
+                active_p = (i < st.csi_targets) or (sc > 0)
+                pc = (40, 56, 78) if not active_p else (RED if sc >= 45 else (AMBER if sc >= 18 else EMERALD))
+                beam = int(10 + (min(100, sc) / 100.0) * 22) if active_p else 8
+                ex = cx + dirs[i][0] * beam
+                ey = cy + dirs[i][1] * beam
+                d.line([cx, cy, ex, ey], fill=pc, width=2)
+                d.ellipse([ex - 3, ey - 3, ex + 3, ey + 3], fill=pc)
 
-        # Plot history
-        hist = st.csi_hist[-60:] if st.csi_hist else [0]
-        if len(hist) >= 2:
-            pts = []
-            span_x = (gx1 - gx0 - 12)
-            span_y = (gy1 - gy0 - 12)
-            for idx, v in enumerate(hist):
-                px = int(gx0 + 6 + idx * span_x / max(1, len(hist) - 1))
-                py = int((gy1 - 4) - (max(0, min(100, v)) / 100.0) * span_y)
-                pts.append((px, py))
-            # Subtle fill polygon
-            poly = [(pts[0][0], gy1 - 3)] + pts + [(pts[-1][0], gy1 - 3)]
-            fill_col = (55, 22, 30) if st.sentry_state == 11 else (16, 45, 68)
-            d.polygon(poly, fill=fill_col)
-            line_col = RED if st.sentry_state == 11 else CYAN
-            d.line(pts, fill=line_col, width=2)
+                ry = gy0 + 8 + i * 18
+                rx = gx0 + 122
+                d.text((rx, ry), f"PATH {i + 1}", fill=WHITE if active_p else MUTED, font=self.f_mono_b)
+                bx0, bx1 = rx + 54, gx1 - 44
+                d.rounded_rectangle([bx0, ry + 2, bx1, ry + 11], radius=2, fill=BG)
+                if active_p and sc > 0:
+                    fw = max(2, int((bx1 - bx0 - 2) * min(100, sc) / 100.0))
+                    d.rounded_rectangle([bx0 + 1, ry + 3, bx0 + 1 + fw, ry + 10], radius=2, fill=pc)
+                d.text((bx1 + 6, ry), f"{sc:3d}%" if active_p else " --", fill=pc if active_p else MUTED, font=self.f_mono_b)
+        else:
+            # Mode + Multi-Path DSP stats inside top of graph
+            mode_tag = "WiFi6-CSI" if st.board_connected else "AP-RSSI"
+            if st.board_connected and st.csi_targets > 0:
+                st_lbl = ("CAL", "LOW", "STILL", "MAYBE", "MOTION")[min(4, max(0, st.csi_state))]
+                dsp_txt = (
+                    f"T:{st.csi_targets} R:{st.csi_rel}%  A:{st.csi_amp} P:{st.csi_phase} C:{st.csi_corr}"
+                    if st.csi_state != 0
+                    else f"CAL {st.csi_cal_pct}% ({st.csi_targets} TX)"
+                )
+                d.text((gx0 + 6, gy0 + 4), dsp_txt, fill=AMBER if st.csi_state == 0 else CYAN, font=self.f_xs)
+                if st.csi_presence:
+                    self._pill(d, gx1 - 122, gy0 + 3, "PRESENCE", WHITE, RED, self.f_xs, pad_x=4, h=11)
+                else:
+                    d.text((gx1 - 108, gy0 + 4), st_lbl, fill=EMERALD if st.csi_state == 2 else AMBER, font=self.f_xs)
+            d.text((gx1 - 56, gy0 + 4), mode_tag, fill=MUTED, font=self.f_xs)
+
+            # Threshold dashed line
+            ty = int((gy1 - 4) - (st.csi_thresh / 100.0) * (gy1 - gy0 - 10))
+            for xx in range(gx0 + 6, gx1 - 6, 8):
+                d.line([xx, ty, min(xx + 4, gx1 - 6), ty], fill=AMBER, width=1)
+
+            # Plot history
+            hist = st.csi_hist[-60:] if st.csi_hist else [0]
+            if len(hist) >= 2:
+                pts = []
+                span_x = (gx1 - gx0 - 12)
+                span_y = (gy1 - gy0 - 12)
+                for idx, v in enumerate(hist):
+                    px = int(gx0 + 6 + idx * span_x / max(1, len(hist) - 1))
+                    py = int((gy1 - 4) - (max(0, min(100, v)) / 100.0) * span_y)
+                    pts.append((px, py))
+                # Subtle fill polygon
+                poly = [(pts[0][0], gy1 - 3)] + pts + [(pts[-1][0], gy1 - 3)]
+                hot = (st.sentry_state == 11 or st.csi_presence)
+                fill_col = (55, 22, 30) if hot else (16, 45, 68)
+                d.polygon(poly, fill=fill_col)
+                line_col = RED if hot else CYAN
+                d.line(pts, fill=line_col, width=2)
 
         # Bottom breach / calibration status card
         d.rounded_rectangle([6, 130, 314, 152], radius=4, fill=PANEL, outline=BORDER)
@@ -618,15 +659,17 @@ class GhostWatchUI:
             d.text((12, 135), "Press Enter to ARM 5s countdown tripwire", fill=MUTED, font=self.f_sm)
 
     # ── Page 4: FOXHUNT & CAM DETECTOR ────────────────────────────────────────
-    def _draw_foxhunt(self, d: ImageDraw.ImageDraw, st: GhostWatchState, cursor: int) -> None:
+    def _draw_foxhunt(self, d: ImageDraw.ImageDraw, st: GhostWatchState, cursor: int, opsec=None) -> None:
+        from gw_opsec import mask_mac, mask_name
         # Top Geiger Meter Card
         d.rounded_rectangle([6, 21, 314, 71], radius=5, fill=PANEL, outline=CYAN if st.fox_active else BORDER)
         snd_lbl, snd_col = ("SND", EMERALD) if st.geiger_audio else ("MUT", MUTED)
         self._pill(d, 276, 25, snd_lbl, BG if st.geiger_audio else TEXT, snd_col, self.f_xs, pad_x=5, h=13)
 
         if st.fox_active:
-            lbl = self._clip(st.fox_label or "TARGET", 12)
-            d.text((12, 25), f"LOCK: {lbl} ({st.fox_mac})", fill=CYAN, font=self.f_sm_b)
+            lbl = self._clip(mask_name(st.fox_label or "TARGET", st.privacy_mode), 12)
+            fmac = mask_mac(st.fox_mac, st.privacy_mode)
+            d.text((12, 25), f"LOCK: {lbl} ({fmac})", fill=CYAN, font=self.f_sm_b)
             rcol = RED if st.fox_rssi >= -50 else (AMBER if st.fox_rssi >= -68 else EMERALD)
             d.text((12, 39), f"{st.fox_rssi:4d} dBm", fill=rcol, font=self.f_md)
             d.text((92, 41), f"PK:{st.fox_peak:4d}  PPS:{st.fox_pps:2d}", fill=TEXT, font=self.f_mono)
@@ -675,12 +718,19 @@ class GhostWatchUI:
                 d.rounded_rectangle([9, ry, 311, ry + 16], radius=3, fill=PANEL_HI, outline=CYAN)
             p_bg = CYAN if em.proto == "WiFi" else PURPLE
             self._pill(d, 12, ry + 2, em.proto[0], BG, p_bg, self.f_xs, pad_x=3, h=12)
-            d.text((31, ry + 2), self._clip(em.label, 14), fill=WHITE if sel else TEXT, font=self.f_sm)
-            if em.cam_score >= 35:
+            is_w = opsec.is_watched(em.mac) if opsec else False
+            is_i = opsec.is_ignored(em.mac) if opsec else False
+            d.text((31, ry + 2), self._clip(mask_name(em.label, st.privacy_mode), 14),
+                   fill=MUTED if is_i else (WHITE if sel else TEXT), font=self.f_sm)
+            if is_w:
+                self._pill(d, 148, ry + 2, "WTCH", BG, AMBER, self.f_xs, pad_x=4, h=12)
+            elif is_i:
+                self._pill(d, 148, ry + 2, "IGN", WHITE, BORDER, self.f_xs, pad_x=4, h=12)
+            elif em.cam_score >= 35:
                 ccol = RED if em.cam_score >= 55 else AMBER
                 self._pill(d, 148, ry + 2, f"CAM {em.cam_score}", WHITE if em.cam_score >= 55 else BG, ccol, self.f_xs, pad_x=4, h=12)
             else:
-                d.text((148, ry + 3), em.mac[-8:], fill=MUTED, font=self.f_mono)
+                d.text((148, ry + 3), mask_mac(em.mac, st.privacy_mode)[-8:], fill=MUTED, font=self.f_mono)
             d.text((220, ry + 3), f"C{em.channel:02d}", fill=MUTED, font=self.f_mono)
             rcol = EMERALD if em.rssi >= -60 else (AMBER if em.rssi >= -78 else MUTED)
             d.text((254, ry + 3), f"{em.rssi:4d}dB", fill=rcol, font=self.f_mono_b)
@@ -722,15 +772,21 @@ class GhostWatchUI:
                 d.text((230, ry + 3), f"x{sh.seen:<2d} {sh.rssi:4d}dB", fill=CYAN, font=self.f_mono)
 
     # ── Page 6: CONTROL ───────────────────────────────────────────────────────
-    def _draw_control(self, d: ImageDraw.ImageDraw, st: GhostWatchState, cursor: int) -> None:
+    def _draw_control(self, d: ImageDraw.ImageDraw, st: GhostWatchState, cursor: int, opsec=None) -> None:
         d.rounded_rectangle([6, 21, 314, 153], radius=5, fill=PANEL, outline=BORDER)
 
         sentry_txt = "ARMED" if st.sentry_state >= 10 else ("ARMING" if st.sentry_state > 0 else "DISARMED")
+        pin_on = opsec.pin_enabled if opsec else False
+        dur_on = opsec.duress_enabled if opsec else False
         vals = {
             "sim": st.sim_mode.upper(),
             "zone": f"SAVED {st.zone_saved_cnt}/8",
             "sentry": sentry_txt,
             "geiger": "ON" if st.geiger_audio else "MUTED",
+            "privacy": "MASKED" if st.privacy_mode else "OFF",
+            "wigle": "EXPORT",
+            "pin": "LOCKED" if pin_on else "SET",
+            "duress": "ARMED" if dur_on else "SET",
             "ap": ("ON" if st.ap_on else "OFF") if st.board_connected else "C6 ONLY",
             "led": st.led_mode.upper() if st.board_connected else "C6 ONLY",
             "rebase": "EXECUTE",
@@ -838,9 +894,11 @@ class GhostWatchUI:
                     sel = idx == cursor
                     if sel:
                         d.rounded_rectangle([10, ry, 310, ry + 21], radius=4, fill=(46, 18, 32), outline=RED)
-                    tbg = RED if h.tag in ("ALPR", "PINEAP", "NEW", "HOT") else AMBER
-                    self._pill(d, 14, ry + 4, h.tag, WHITE if tbg == RED else BG, tbg, self.f_xs, pad_x=4, h=13)
-                    d.text((76, ry + 4), self._clip(h.label, 14), fill=WHITE if sel else TEXT, font=self.f_sm_b)
+                    from gw_opsec import mask_name
+                    tbg = RED if (getattr(h, "conf", 2) == 3 or h.tag in ("NEW", "HOT")) else (BORDER if getattr(h, "conf", 2) == 1 else AMBER)
+                    cch = "" if is_sweep else ("!" if getattr(h, "conf", 2) == 3 else ("+" if getattr(h, "conf", 2) == 2 else "?"))
+                    self._pill(d, 14, ry + 4, f"{h.tag}{cch}", WHITE if tbg != AMBER else BG, tbg, self.f_xs, pad_x=4, h=13)
+                    d.text((82, ry + 4), self._clip(mask_name(h.label, st.privacy_mode), 14), fill=WHITE if sel else TEXT, font=self.f_sm_b)
                     d.text((246, ry + 5), f"{h.rssi:4d}dB", fill=CYAN, font=self.f_mono_b)
             hint = "R:LockRoom  Ent:Foxhunt  Esc:Vault" if is_sweep else "Up/Dn:Sel  Ent:Foxhunt  Esc:Vault"
         elif tool == 3:
@@ -872,4 +930,51 @@ class GhostWatchUI:
             d.text((6, 158), self._clip(toast, 52), fill=AMBER, font=self.f_xs)
         else:
             d.text((6, 158), hint, fill=MUTED, font=self.f_xs)
+        return img
+
+    def render_pin_screen(self, mode: str, digits_entered: int, err_msg: str = "") -> Image.Image:
+        img = Image.new("RGB", (W, H), BG)
+        d = ImageDraw.Draw(img)
+        is_dur = (mode == "set_duress")
+        accent = RED if is_dur else CYAN
+        title = (
+            "GHOSTWATCH LOCKED"
+            if mode == "lock"
+            else ("SET SILENT DURESS PIN" if is_dur else "SET BOOT SECURITY PIN")
+        )
+        sub = (
+            "Enter 4-digit unlock PIN:"
+            if mode == "lock"
+            else ("4-digit silent wipe PIN:" if is_dur else "Enter new 4-digit PIN:")
+        )
+
+        d.rectangle([0, 0, W, 18], fill=BAR_BG)
+        d.line([0, 18, W, 18], fill=accent, width=1)
+        d.text((8, 3), title, fill=accent, font=self.f_sm_b)
+
+        d.rounded_rectangle([18, 28, W - 18, 140], radius=6, fill=PANEL, outline=accent)
+        d.text((30, 38), sub, fill=TEXT, font=self.f_sm_b)
+
+        for i in range(4):
+            bx = 58 + i * 54
+            filled = i < digits_entered
+            d.rounded_rectangle(
+                [bx, 62, bx + 40, 102],
+                radius=5,
+                fill=PANEL_HI if filled else BG,
+                outline=accent if filled else BORDER,
+                width=2 if filled else 1,
+            )
+            if filled:
+                d.ellipse([bx + 14, 76, bx + 26, 88], fill=accent)
+
+        if err_msg:
+            d.text((30, 114), err_msg, fill=RED, font=self.f_sm_b)
+        else:
+            d.text((30, 114), "Type 4 digits (0-9) on keyboard", fill=MUTED, font=self.f_xs)
+
+        d.rectangle([0, 154, W, H], fill=BAR_BG)
+        d.line([0, 154, W, 154], fill=BORDER, width=1)
+        hint = "0-9:Digit  Bksp:Del" if mode == "lock" else "0-9:Digit  Bksp:Del  Esc:Cancel"
+        d.text((8, 157), hint, fill=MUTED, font=self.f_xs)
         return img
