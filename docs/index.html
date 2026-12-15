@@ -464,11 +464,11 @@
       <div class="nav-links">
         <a href="#flasher">Web Flasher</a>
         <a href="#cardputer-adv">Cardputer-Adv</a>
+        <a href="#cardputer-zero">Cardputer Zero</a>
         <a href="#hardware">Hardware</a>
         <a href="#features">Features</a>
         <a href="#hud">Flipper HUD</a>
         <a href="#quickstart">Quick Start</a>
-        <a href="#pinout">Pinout &amp; Logs</a>
         <a href="https://github.com/anubisdarkwatch/GhostWatch" target="_blank" rel="noopener">GitHub</a>
       </div>
     </nav>
@@ -581,6 +581,44 @@
         </div>
       </div>
 
+      <div id="flasher-zero" class="flasher-card">
+        <div class="flasher-top">
+          <div>
+            <h2>Install on Cardputer Zero (Raspberry Pi CM0 · Linux)</h2>
+            <p>Native 320&times;170 framebuffer app for <strong>M5Stack Cardputer Zero</strong>: runs standalone (native Linux Wi-Fi/BLE/GPS, RF zones, OPSEC PIN/Privacy, WiGLE CSV, Orbic Rayhunter bridge) and auto-links your <strong>C6 Board</strong> over a single <strong>USB-A &rarr; USB-C</strong> cable!</p>
+          </div>
+          <span class="pill cyan mono">ARM64 Linux · /dev/fb0 · 320x170</span>
+        </div>
+
+        <div class="flash-actions">
+          <a class="btn-primary" href="firmware/ghostwatch-cardputer-zero.tar.gz" download="ghostwatch-cardputer-zero.tar.gz" style="text-decoration:none;">
+            &#128230; Download Cardputer Zero (.tar.gz)
+          </a>
+          <button type="button" class="btn-sec" onclick="copyZeroCmd('install')" style="cursor:pointer;">
+            &#128203; Copy 1-Line Install Cmd
+          </button>
+          <button type="button" class="btn-sec" onclick="copyZeroCmd('update')" style="cursor:pointer;">
+            &#128260; Copy Update Cmd
+          </button>
+          <span class="pill green mono">Share Code: GHWT</span>
+        </div>
+        <div id="zero-copy-status" style="font-size:12.5px;color:#34d399;margin:-8px 0 12px;display:none;"></div>
+        <pre style="margin:0 0 12px;font-size:12px;"># Run in Cardputer Zero CLI or over SSH:
+git clone https://github.com/anubisdarkwatch/GhostWatch.git &amp;&amp; bash GhostWatch/cardputer_zero/install.sh</pre>
+
+        <div class="flash-notes">
+          <div>
+            <strong>1. Linux app (no flashing):</strong> Installs straight into <code>APPLaunch</code> with icon &amp; launcher entry, or unpack <code>ghostwatch-cardputer-zero.tar.gz</code> offline and run <code>bash install.sh</code>.
+          </div>
+          <div>
+            <strong>2. Connect C6 Board:</strong> Plug a <strong>USB-A &rarr; USB-C data cable</strong> from Cardputer Zero's <strong>USB-A host port</strong> to the C6 Board's USB-C port — auto-syncs UTC clock &amp; switches to green <code>C6 BOARD</code>.
+          </div>
+          <div>
+            <strong>3. Secret TSCM Vault &amp; Orbic:</strong> Enter the Konami Code (<code>&uarr;&uarr;&darr;&darr;&larr;&rarr;&larr;&rarr;BA</code>) for TSCM Watchlist, Room Bug Sweep, Evil-Twin IDS, and live <strong>Orbic / EFF Rayhunter</strong> cellular monitoring.
+          </div>
+        </div>
+      </div>
+
       <div class="callout">
         <strong>How is GhostWatch different from GhostESP?</strong>
         GhostESP is an offensive/pentesting wireless toolkit (deauth, Evil Portal, beacon/BLE spam, PCAP capture).
@@ -631,7 +669,54 @@
           <div class="photo-frame"><img src="screenshots/adv_5_csi.jpg" alt="GhostWatch Wi-Fi 6 CSI Perimeter Sentry sparkline on Cardputer-Adv" loading="lazy" /></div>
           <div class="shot-cap">
             <strong>4/7 · Wi-Fi 6 CSI Perimeter Sentry</strong>
-            <span>Real-time Wi-Fi 6 CSI motion sparkline against an amber tripwire threshold—press <code>Enter</code> to arm the 5-second sentry countdown.</span>
+            <span>Real-time Wi-Fi 6 CSI motion sparkline against an amber tripwire threshold—press <code>Enter</code> to arm the 5-second sentry countdown, or <code>V</code> for 4-Path SCOPE &amp; VITALS.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Cardputer Zero 320x170 HUD Gallery -->
+    <section id="cardputer-zero">
+      <div class="sec-head">
+        <div class="sec-eyebrow">Cardputer Zero (Raspberry Pi CM0) + C6 Board</div>
+        <h2>320&times;170 Framebuffer HUD on Cardputer Zero</h2>
+        <p>Direct <code>/dev/fb0</code> RGB565 interface with 1W ALSA Geiger speaker, native Linux Wi-Fi/BLE/GPS standalone mode, single-cable USB-A &rarr; USB-C Ghost Board bridge, and USB-tethered Orbic Rayhunter IMSI monitoring.</p>
+      </div>
+
+      <div class="photo-grid">
+        <div class="shot-card">
+          <div class="photo-frame"><img src="screenshots/cz_1_sentinel.png" alt="GhostWatch Sentinel threat fusion screen on Cardputer Zero" loading="lazy" /></div>
+          <div class="shot-cap">
+            <strong>1/7 · Sentinel Threat Fusion</strong>
+            <span>6-detector fusion bars (RF, KIN, SNR, CLK, CON, JAM), RF Zone conflict banner, and real-time anchor counts.</span>
+          </div>
+        </div>
+        <div class="shot-card">
+          <div class="photo-frame"><img src="screenshots/cz_2_spectrum.png" alt="GhostWatch 2.4 GHz spectrum analyzer on Cardputer Zero" loading="lazy" /></div>
+          <div class="shot-cap">
+            <strong>2/7 · 16-Ch 2.4 GHz ED Spectrum</strong>
+            <span>Live C6 Board 802.15.4 Energy Detection bars with adaptive quiet-room baseline ticks and broadband jam score.</span>
+          </div>
+        </div>
+        <div class="shot-card">
+          <div class="photo-frame"><img src="screenshots/cz_3_skyplot.png" alt="GhostWatch GNSS polar skyplot and RF Zone on Cardputer Zero" loading="lazy" /></div>
+          <div class="shot-cap">
+            <strong>3/7 · GNSS Skyplot &amp; RF Zones</strong>
+            <span>Color-coded GPS/GLONASS/Galileo/BeiDou polar plot paired with 8 persistent GPS-free RF Fingerprint Zones.</span>
+          </div>
+        </div>
+        <div class="shot-card">
+          <div class="photo-frame"><img src="screenshots/cz_4_csi_sentry.png" alt="GhostWatch CSI Perimeter Sentry and SCOPE on Cardputer Zero" loading="lazy" /></div>
+          <div class="shot-cap">
+            <strong>4/7 · CSI Sentry &amp; 4-Path SCOPE</strong>
+            <span>MAD-calibrated motion sparkline, breach log, and press <code>V</code> for the 4-quadrant multi-path spatial radar.</span>
+          </div>
+        </div>
+        <div class="shot-card">
+          <div class="photo-frame"><img src="screenshots/cz_5_foxhunt.png" alt="GhostWatch Geiger Foxhunt and camera detector on Cardputer Zero" loading="lazy" /></div>
+          <div class="shot-cap">
+            <strong>5/7 · Geiger Foxhunt &amp; Watch/Ignore</strong>
+            <span>24-segment RSSI Geiger meter with 1W speaker ticks, camera OUI scoring, Watch (<code>W</code>), Ignore (<code>I</code>), and Privacy (<code>P</code>).</span>
           </div>
         </div>
       </div>
@@ -845,10 +930,25 @@ cams   | fox next | zone save HOME | ap off</pre>
         <a href="firmware/ghostwatch-v3.0-merged.bin" download>Offline Merged Firmware</a>
         &nbsp;&middot;&nbsp;
         <a href="firmware/ghostwatch.fap" download>Flipper .fap</a>
+        &nbsp;&middot;&nbsp;
+        <a href="firmware/ghostwatch-cardputer-zero.tar.gz" download>Cardputer Zero .tar.gz</a>
       </div>
     </footer>
   </div>
   <script>
+    function copyZeroCmd(kind) {
+      const cmd = kind === 'update'
+        ? 'cd ~/GhostWatch && git pull && bash cardputer_zero/install.sh'
+        : 'git clone https://github.com/anubisdarkwatch/GhostWatch.git && bash GhostWatch/cardputer_zero/install.sh';
+      const st = document.getElementById('zero-copy-status');
+      navigator.clipboard.writeText(cmd).then(() => {
+        st.style.display = 'block';
+        st.textContent = 'Copied to clipboard: ' + cmd;
+      }).catch(() => {
+        st.style.display = 'block';
+        st.textContent = cmd;
+      });
+    }
     async function syncBoardClock() {
       const st = document.getElementById('clock-status');
       if (!('serial' in navigator)) {
