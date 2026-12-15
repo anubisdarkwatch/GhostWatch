@@ -18,6 +18,7 @@ sudo install -m 0644 "${SCRIPT_DIR}/ghostwatch_cz.py" "${APP_DIR}/ghostwatch_cz.
 sudo install -m 0644 "${SCRIPT_DIR}/gw_engine.py"     "${APP_DIR}/gw_engine.py"
 sudo install -m 0644 "${SCRIPT_DIR}/gw_sources.py"    "${APP_DIR}/gw_sources.py"
 sudo install -m 0644 "${SCRIPT_DIR}/gw_ui.py"         "${APP_DIR}/gw_ui.py"
+sudo install -m 0644 "${SCRIPT_DIR}/gw_vault.py"      "${APP_DIR}/gw_vault.py"
 if [[ -d "${SCRIPT_DIR}/assets" ]]; then
     sudo install -d -m 0755 "${APP_DIR}/assets"
     sudo install -m 0644 "${SCRIPT_DIR}/assets/"*.png "${APP_DIR}/assets/"

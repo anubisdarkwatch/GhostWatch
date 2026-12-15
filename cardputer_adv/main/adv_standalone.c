@@ -1,4 +1,5 @@
 #include "adv_standalone.h"
+#include "adv_vault.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -138,7 +139,7 @@ static void wifi_evt_handler(void *arg, esp_event_base_t base, int32_t id, void 
 
 static void start_wifi_scan_async(void)
 {
-    if (s_scan_busy) return;
+    if (s_scan_busy || adv_vault_is_active()) return;
     wifi_scan_config_t cfg = {
         .show_hidden = true,
         .scan_type = WIFI_SCAN_TYPE_ACTIVE,

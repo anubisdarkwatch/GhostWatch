@@ -122,7 +122,7 @@ static adv_action_t map_char_to_action(char ch, bool fn)
         if (ch == '.') return ADV_ACT_DOWN;
         if (ch == ',') return ADV_ACT_PREV;
         if (ch == '/') return ADV_ACT_NEXT;
-        if (ch == '`') return ADV_ACT_TAB_0;
+        if (ch == '`') return ADV_ACT_ESC;
     }
 
     switch (ch) {
@@ -136,6 +136,8 @@ static adv_action_t map_char_to_action(char ch, bool fn)
         case '\t': return ADV_ACT_NEXT;
         case '\n':
         case ' ': return ADV_ACT_ENTER;
+        case '\b':
+        case '`': return ADV_ACT_ESC;
         case ';':
         case 'k': return ADV_ACT_UP;
         case '.':
@@ -151,6 +153,8 @@ static adv_action_t map_char_to_action(char ch, bool fn)
         case 'c': return ADV_ACT_CLEAR;
         case 'x': return ADV_ACT_STOP;
         case 'u': return ADV_ACT_UART_CYCLE;
+        case 'b': return ADV_ACT_KEY_B;
+        case 'a': return ADV_ACT_KEY_A;
         default:  return ADV_ACT_NONE;
     }
 }

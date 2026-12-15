@@ -6,6 +6,7 @@
 #include "adv_keyboard.h"
 #include "adv_standalone.h"
 #include "adv_ui.h"
+#include "adv_vault.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -24,6 +25,144 @@ static int s_fox_cursor = 0;
 static int s_ctrl_cursor = 0;
 static char s_toast[48] = "";
 static int64_t s_toast_until_ms = 0;
+
+static void set_toast(const char *msg, int dur_ms);
+
+/* Hidden TSCM Vault state & classic Konami Code ring buffer (U U D D L R L R B A) */
+static bool s_in_vault = false;
+static bool s_blackout = false;
+static vault_tool_t s_vault_tool = VAULT_TOOL_MENU;
+static int s_vault_cursor = 0;
+static adv_action_t s_konami_buf[10];
+static int s_konami_len = 0;
+static const adv_action_t s_konami_seq[10] = {
+    ADV_ACT_UP, ADV_ACT_UP, ADV_ACT_DOWN, ADV_ACT_DOWN,
+    ADV_ACT_PREV, ADV_ACT_NEXT, ADV_ACT_PREV, ADV_ACT_NEXT,
+    ADV_ACT_KEY_B, ADV_ACT_KEY_A
+};
+
+static bool check_konami(adv_action_t act)
+{
+    if (act == ADV_ACT_NONE) return false;
+    if (s_konami_len < 10) {
+        s_konami_buf[s_konami_len++] = act;
+    } else {
+        memmove(s_konami_buf, s_konami_buf + 1, sizeof(adv_action_t) * 9);
+        s_konami_buf[9] = act;
+    }
+    if (s_konami_len == 10 && memcmp(s_konami_buf, s_konami_seq, sizeof(s_konami_seq)) == 0) {
+        s_konami_len = 0;
+        return true;
+    }
+    return false;
+}
+
+static void enter_vault(void)
+{
+    s_in_vault = true;
+    s_vault_tool = VAULT_TOOL_MENU;
+    s_vault_cursor = 0;
+    adv_audio_vault_chime(s_state.geiger_audio);
+    for (int f = 0; f < 14; f++) {
+        adv_ui_vault_unlock(f);
+        vTaskDelay(pdMS_TO_TICKS(32));
+    }
+    adv_vault_set_active(true);
+    set_toast("TSCM Vault unlocked (passive IDS)", 2600);
+}
+
+static void exit_vault(void)
+{
+    s_in_vault = false;
+    s_blackout = false;
+    s_vault_tool = VAULT_TOOL_MENU;
+    adv_display_set_backlight(true);
+    adv_vault_set_active(false);
+    set_toast("Returned to GhostWatch HUD", 1800);
+}
+
+static void handle_vault_action(adv_action_t act)
+{
+    if (s_blackout) {
+        s_blackout = false;
+        adv_display_set_backlight(true);
+        s_vault_tool = VAULT_TOOL_MENU;
+        set_toast("OPSEC Blackout ended", 2000);
+        return;
+    }
+
+    if (act >= ADV_ACT_TAB_0 && act <= ADV_ACT_TAB_6) {
+        exit_vault();
+        s_page = (int)(act - ADV_ACT_TAB_0);
+        return;
+    }
+    if (act == ADV_ACT_ESC) {
+        if (s_vault_tool != VAULT_TOOL_MENU) {
+            s_vault_tool = VAULT_TOOL_MENU;
+            s_vault_cursor = 0;
+        } else {
+            exit_vault();
+        }
+        return;
+    }
+
+    if (s_vault_tool == VAULT_TOOL_MENU) {
+        if (act == ADV_ACT_UP)        s_vault_cursor = (s_vault_cursor + 5) % 6;
+        else if (act == ADV_ACT_DOWN) s_vault_cursor = (s_vault_cursor + 1) % 6;
+        else if (act == ADV_ACT_ENTER) {
+            vault_tool_t chosen = (vault_tool_t)(s_vault_cursor + 1);
+            if (chosen == VAULT_TOOL_BLACKOUT) {
+                s_blackout = true;
+                adv_display_set_backlight(false);
+                if (s_state.c6_connected) adv_c6_link_send_cmd("CMD:LED:stealth");
+            } else {
+                s_vault_tool = chosen;
+                s_vault_cursor = 0;
+            }
+        }
+        return;
+    }
+
+    if (act == ADV_ACT_CLEAR) {
+        adv_vault_clear_ids();
+        set_toast("Vault IDS / probes cleared", 2000);
+    } else if (act == ADV_ACT_RECAL && s_vault_tool == VAULT_TOOL_SWEEP) {
+        if (xSemaphoreTake(s_mtx, pdMS_TO_TICKS(50)) == pdTRUE) {
+            adv_vault_lock_room(&s_state);
+            xSemaphoreGive(s_mtx);
+        }
+        set_toast("Room RF baseline LOCKED", 2200);
+    } else if (s_vault_tool == VAULT_TOOL_TSCM || s_vault_tool == VAULT_TOOL_SWEEP) {
+        vault_state_t vs;
+        adv_vault_get_snapshot(&vs);
+        int n = (s_vault_tool == VAULT_TOOL_SWEEP) ? vs.sweep_cnt : vs.tscm_cnt;
+        const vault_hit_t *hits = (s_vault_tool == VAULT_TOOL_SWEEP) ? vs.sweep_hits : vs.tscm_hits;
+        if (act == ADV_ACT_UP && n > 0)        s_vault_cursor = (s_vault_cursor + n - 1) % n;
+        else if (act == ADV_ACT_DOWN && n > 0) s_vault_cursor = (s_vault_cursor + 1) % n;
+        else if (act == ADV_ACT_ENTER && n > 0) {
+            if (s_vault_cursor >= n) s_vault_cursor = 0;
+            const vault_hit_t *h = &hits[s_vault_cursor];
+            if (xSemaphoreTake(s_mtx, pdMS_TO_TICKS(50)) == pdTRUE) {
+                s_state.fox_active = true;
+                snprintf(s_state.fox_mac, sizeof(s_state.fox_mac), "%s", h->mac_str);
+                snprintf(s_state.fox_label, sizeof(s_state.fox_label), "%s", h->label);
+                s_state.fox_rssi = h->rssi;
+                s_state.fox_peak = h->rssi;
+                if (s_state.c6_connected) {
+                    char cmd[40];
+                    snprintf(cmd, sizeof(cmd), "CMD:FOX:MAC:%s", h->mac_str);
+                    adv_c6_link_send_cmd(cmd);
+                }
+                xSemaphoreGive(s_mtx);
+            }
+            exit_vault();
+            s_page = 4; /* Jump straight into Geiger Foxhunt */
+            char msg[40];
+            snprintf(msg, sizeof(msg), "Foxhunt locked: %.14s", h->label);
+            set_toast(msg, 2400);
+        }
+    }
+}
 
 static void set_toast(const char *msg, int dur_ms)
 {
@@ -236,18 +375,33 @@ void app_main(void)
     set_toast("GhostWatch Ready - Probing C6 UART...", 3000);
 
     static gw_state_t snap;
+    static vault_state_t vsnap;
     int64_t last_1hz_ms = 0;
+    int64_t last_hop_ms = 0;
 
     while (1) {
         /* Drain pending key presses */
         for (int k = 0; k < 4; k++) {
             adv_action_t act = adv_keyboard_poll();
             if (act == ADV_ACT_NONE) break;
-            handle_action(act);
+            if (s_in_vault) {
+                handle_vault_action(act);
+            } else {
+                if (check_konami(act)) {
+                    enter_vault();
+                    break;
+                }
+                handle_action(act);
+            }
         }
 
         int64_t now_ms = esp_timer_get_time() / 1000;
         bool alert_beep = false;
+
+        if (s_in_vault && (now_ms - last_hop_ms) >= 260) {
+            last_hop_ms = now_ms;
+            adv_vault_hop_tick();
+        }
 
         if ((now_ms - last_1hz_ms) >= 1000) {
             last_1hz_ms = now_ms;
@@ -257,11 +411,16 @@ void app_main(void)
                 } else {
                     adv_standalone_refresh_emitters(&s_state);
                 }
+                snap = s_state;
                 xSemaphoreGive(s_mtx);
             }
+            if (s_in_vault && adv_vault_step_1hz(&snap)) {
+                alert_beep = true;
+                set_toast("IDS ALERT: Wi-Fi Attack Detected!", 4000);
+            }
             if (alert_beep) {
-                set_toast("ALERT: Threat / Breach detected!", 3500);
-                adv_audio_alert_beep(s_state.geiger_audio);
+                if (!s_in_vault) set_toast("ALERT: Threat / Breach detected!", 3500);
+                adv_audio_alert_beep(snap.geiger_audio);
             }
         }
 
@@ -272,8 +431,15 @@ void app_main(void)
 
         adv_audio_geiger_tick(snap.geiger_audio, snap.fox_active, snap.fox_rssi);
 
-        const char *toast = (now_ms < s_toast_until_ms) ? s_toast : "";
-        adv_ui_render(&snap, s_page, s_fox_cursor, s_ctrl_cursor, toast);
+        if (!s_blackout) {
+            const char *toast = (now_ms < s_toast_until_ms) ? s_toast : "";
+            if (s_in_vault) {
+                adv_vault_get_snapshot(&vsnap);
+                adv_ui_render_vault(&snap, &vsnap, s_vault_tool, s_vault_cursor, toast);
+            } else {
+                adv_ui_render(&snap, s_page, s_fox_cursor, s_ctrl_cursor, toast);
+            }
+        }
 
         vTaskDelay(pdMS_TO_TICKS(80));
     }

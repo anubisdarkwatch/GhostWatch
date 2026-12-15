@@ -739,3 +739,121 @@ class GhostWatchUI:
             bbox = d.textbbox((0, 0), vtxt, font=self.f_mono_b)
             tw = bbox[2] - bbox[0]
             d.text((302 - tw, ry + 4), vtxt, fill=vcol, font=self.f_mono_b)
+
+    # ── Hidden Konami-Code TSCM Vault & Orbic Rayhunter UI ────────────────────
+    def render_vault_unlock(self, frame: int) -> Image.Image:
+        rng = random.Random(0xDEAD0000 + frame * 31337)
+        img = Image.new("RGB", (W, H), (6, 10, 18))
+        d = ImageDraw.Draw(img)
+        d.rounded_rectangle([2, 2, W - 3, H - 3], radius=5, outline=RED)
+        spr_a = self._spr.get("anubis")
+        spr_g = self._spr.get("ghost")
+        if spr_a and spr_g:
+            a, b = (spr_a, spr_g) if (frame & 1) else (spr_g, spr_a)
+            self._glitch_blit(img, a, b, 0.45, (W - 128) // 2, 14, 16, 7, rng)
+        for k in range(7):
+            gy = rng.randint(8, H - 10)
+            gw = rng.randint(35, 160)
+            gx = rng.randint(4, W - gw - 4)
+            d.line([gx, gy, gx + gw, gy], fill=RED if (k & 1) else PURPLE, width=2)
+        d.rounded_rectangle([42, 54, W - 42, 114], radius=6, fill=(18, 8, 16), outline=RED)
+        d.text((78, 64), "// TSCM VAULT //", fill=RED, font=self.f_lg)
+        d.text((92, 88), "ACCESS GRANTED", fill=EMERALD, font=self.f_md)
+        return img
+
+    def render_vault(
+        self,
+        st: GhostWatchState,
+        vs,
+        tool: int,
+        cursor: int,
+        toast: str = "",
+    ) -> Image.Image:
+        img = Image.new("RGB", (W, H), (6, 10, 18))
+        d = ImageDraw.Draw(img)
+
+        titles = ("TSCM SUITE", "TSCM WATCHLIST", "ROOM BUG SWEEP", "EVIL-TWIN IDS", "ORBIC RAYHUNTER")
+        t_lbl = titles[tool] if 0 <= tool < len(titles) else "TSCM SUITE"
+        d.rectangle([0, 0, W, 17], fill=(28, 10, 18))
+        d.line([0, 17, W, 17], fill=RED, width=1)
+        self._pill(d, 4, 2, "VAULT", WHITE, RED, self.f_xs, pad_x=5, h=13)
+        d.text((54, 2), t_lbl, fill=WHITE, font=self.f_sm_b)
+        rh_col = RED if vs.rayhunter.warnings > 0 else (EMERALD if vs.rayhunter.connected else MUTED)
+        d.text((W - 76, 3), f"RH:{vs.rayhunter.severity[:6]}", fill=rh_col, font=self.f_xs)
+
+        if tool == 0:
+            d.rounded_rectangle([6, 21, 314, 152], radius=5, fill=PANEL, outline=RED)
+            rows = [
+                ("TSCM Watchlist (ALPR/Cam)", f"HITS:{len(vs.tscm_hits)}", AMBER if vs.tscm_hits else MUTED),
+                ("Room Bug Sweep Delta", "LOCKED" if vs.room_locked else "OPEN", EMERALD if vs.room_locked else AMBER),
+                ("Evil-Twin AP Clone IDS", f"CLONES:{len(vs.evil_twins)}", RED if vs.evil_twins else EMERALD),
+                ("Orbic / Rayhunter IMSI", vs.rayhunter.severity, rh_col),
+                ("OPSEC Blackout Mode", "STEALTH", RED),
+            ]
+            cursor = max(0, min(len(rows) - 1, cursor))
+            for idx, (label, val, vc) in enumerate(rows):
+                ry = 26 + idx * 24
+                sel = idx == cursor
+                if sel:
+                    d.rounded_rectangle([10, ry, 310, ry + 21], radius=4, fill=(46, 18, 32), outline=RED)
+                d.text((16, ry + 4), label, fill=WHITE if sel else TEXT, font=self.f_sm_b if sel else self.f_sm)
+                bb = d.textbbox((0, 0), val, font=self.f_mono_b)
+                d.text((302 - (bb[2] - bb[0]), ry + 5), val, fill=vc, font=self.f_mono_b)
+            hint = "Up/Dn:Sel  Ent:Open  Esc:Exit Vault"
+        elif tool in (1, 2):
+            is_sweep = (tool == 2)
+            hits = vs.sweep_hits if is_sweep else vs.tscm_hits
+            d.rounded_rectangle([6, 21, 314, 43], radius=4, fill=PANEL, outline=EMERALD if (is_sweep and vs.room_locked) else BORDER)
+            if is_sweep:
+                hdr = f"LOCKED ({vs.room_base_cnt} base) | Anomalies: {len(hits)}" if vs.room_locked else "Press R to LOCK room RF baseline"
+                d.text((12, 26), hdr, fill=RED if (vs.room_locked and hits) else AMBER, font=self.f_sm_b)
+            else:
+                d.text((12, 26), f"ALPR / Bodycam / Cams / Trackers: {len(hits)}", fill=AMBER if hits else CYAN, font=self.f_sm_b)
+
+            d.rounded_rectangle([6, 47, 314, 152], radius=5, fill=PANEL, outline=BORDER)
+            if not hits:
+                d.text((18, 92), "Clean — no signatures flagged" if not is_sweep else "Room clean (no NEW/HOT RF)", fill=EMERALD, font=self.f_sm_b)
+            else:
+                cursor = max(0, min(len(hits) - 1, cursor))
+                start = max(0, min(cursor - 1, max(0, len(hits) - 4)))
+                for r, h in enumerate(hits[start : start + 4]):
+                    idx = start + r
+                    ry = 52 + r * 24
+                    sel = idx == cursor
+                    if sel:
+                        d.rounded_rectangle([10, ry, 310, ry + 21], radius=4, fill=(46, 18, 32), outline=RED)
+                    tbg = RED if h.tag in ("ALPR", "PINEAP", "NEW", "HOT") else AMBER
+                    self._pill(d, 14, ry + 4, h.tag, WHITE if tbg == RED else BG, tbg, self.f_xs, pad_x=4, h=13)
+                    d.text((76, ry + 4), self._clip(h.label, 14), fill=WHITE if sel else TEXT, font=self.f_sm_b)
+                    d.text((246, ry + 5), f"{h.rssi:4d}dB", fill=CYAN, font=self.f_mono_b)
+            hint = "R:LockRoom  Ent:Foxhunt  Esc:Vault" if is_sweep else "Up/Dn:Sel  Ent:Foxhunt  Esc:Vault"
+        elif tool == 3:
+            d.rounded_rectangle([6, 21, 314, 152], radius=5, fill=PANEL, outline=RED if vs.evil_twins else EMERALD)
+            d.text((14, 27), f"EVIL-TWIN CLONE DETECTOR ({len(vs.evil_twins)})", fill=RED if vs.evil_twins else EMERALD, font=self.f_sm_b)
+            if not vs.evil_twins:
+                d.text((14, 58), "No duplicate-SSID OUI mismatches detected.", fill=EMERALD, font=self.f_sm)
+                d.text((14, 78), "Passively watching beacons for spoofed APs.", fill=MUTED, font=self.f_xs)
+            else:
+                for i, (ssid, o1, o2) in enumerate(vs.evil_twins[:4]):
+                    ry = 48 + i * 24
+                    d.text((14, ry), self._clip(ssid, 16), fill=RED, font=self.f_sm_b)
+                    d.text((148, ry + 1), f"{o1} vs {o2}", fill=AMBER, font=self.f_mono)
+            hint = "C:Clear Clones  Esc:Vault Menu"
+        else:
+            rh = vs.rayhunter
+            d.rounded_rectangle([6, 21, 314, 152], radius=5, fill=PANEL, outline=rh_col)
+            self._pill(d, 14, 28, f"ORBIC RAYHUNTER: {rh.severity}", WHITE if rh.severity == "HIGH" else BG, rh_col, self.f_sm_b, pad_x=6, h=16)
+            d.text((14, 54), f"Endpoint: {rh.url}", fill=CYAN, font=self.f_mono)
+            d.text((14, 72), self._clip(rh.detail, 42), fill=WHITE, font=self.f_sm_b)
+            d.text((14, 94), f"Cellular Alerts: {rh.warnings}   Recording: {'YES' if rh.recording else 'NO'}", fill=RED if rh.warnings else TEXT, font=self.f_mono)
+            d.text((14, 118), "Plug a Rayhunter Orbic RC400L into USB-A (Host)", fill=MUTED, font=self.f_xs)
+            d.text((14, 132), "or set GHOSTWATCH_RAYHUNTER_URL=http://ip:8080", fill=MUTED, font=self.f_xs)
+            hint = "Auto-polls every 4s  Esc:Vault Menu"
+
+        d.rectangle([0, 156, W, H], fill=(24, 10, 18))
+        d.line([0, 156, W, 156], fill=RED, width=1)
+        if toast:
+            d.text((6, 158), self._clip(toast, 52), fill=AMBER, font=self.f_xs)
+        else:
+            d.text((6, 158), hint, fill=MUTED, font=self.f_xs)
+        return img

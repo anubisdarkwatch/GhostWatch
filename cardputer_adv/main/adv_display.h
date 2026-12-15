@@ -19,6 +19,7 @@ static inline uint16_t adv_rgb(uint8_t r, uint8_t g, uint8_t b)
 }
 
 esp_err_t adv_display_init(void);
+void adv_display_set_backlight(bool on);
 void adv_display_clear(uint16_t color);
 void adv_display_pixel(int x, int y, uint16_t color);
 void adv_display_hline(int x, int y, int w, uint16_t color);

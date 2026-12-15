@@ -186,6 +186,11 @@ esp_err_t adv_display_init(void)
     return ESP_OK;
 }
 
+void adv_display_set_backlight(bool on)
+{
+    gpio_set_level(PIN_LCD_BL, on ? 1 : 0);
+}
+
 void adv_display_clear(uint16_t color)
 {
     if (!s_fb) return;

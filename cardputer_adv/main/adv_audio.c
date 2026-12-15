@@ -131,3 +131,12 @@ void adv_audio_alert_beep(bool enabled)
     play_tier(3);
     play_tier(2);
 }
+
+void adv_audio_vault_chime(bool enabled)
+{
+    if (!s_ready || !enabled) return;
+    play_tier(0);
+    play_tier(1);
+    play_tier(2);
+    play_tier(3);
+}

@@ -36,6 +36,7 @@ from gw_engine import (
 )
 from gw_sources import GhostBoardLink, LinuxGpsReader, LinuxRfScanner, SpeakerGeiger
 from gw_ui import CONTROL_ITEMS, GhostWatchUI, H, W, image_to_rgb565
+from gw_vault import VaultEngine
 
 # Linux input_event struct on 64-bit ARM64 / x86_64: (tv_sec, tv_usec, type, code, value)
 EV_FORMAT = "llHHi"
@@ -43,7 +44,7 @@ EV_SIZE = struct.calcsize(EV_FORMAT)
 EV_KEY = 1
 
 KEY_MAP = {
-    1: "QUIT",     # ESC
+    1: "ESC",      # ESC
     2: "TAB_0",    # 1
     3: "TAB_1",    # 2
     4: "TAB_2",    # 3
@@ -55,6 +56,7 @@ KEY_MAP = {
     16: "QUIT",    # Q
     19: "RECAL",   # R
     28: "ENTER",   # ENTER
+    30: "KEY_A",   # A (Konami)
     31: "SIM",     # S
     35: "PREV",    # H
     36: "DOWN",    # J
@@ -63,6 +65,7 @@ KEY_MAP = {
     44: "ZONE",    # Z
     45: "STOP",    # X
     46: "CLEAR",   # C
+    48: "KEY_B",   # B (Konami)
     50: "MUTE",    # M
     51: "PREV",    # , (<)
     52: "NEXT",    # . (>)
@@ -176,11 +179,18 @@ class GhostWatchApp:
         self.board = GhostBoardLink(self.state, self.lock)
         self.rf_scan = LinuxRfScanner()
         self.gps = LinuxGpsReader(skip_port_fn=lambda: self.state.board_port if self.state.board_connected else "")
+        self.vault = VaultEngine(self.lock)
 
         self.page = 0
         self.fox_cursor = 0
         self.shadow_cursor = 0
         self.ctrl_cursor = 0
+        self.in_vault = False
+        self.vault_tool = 0
+        self.vault_cursor = 0
+        self.vault_unlock_frames = 0
+        self._konami_buf: List[str] = []
+        self._konami_seq = ["UP", "UP", "DOWN", "DOWN", "PREV", "NEXT", "PREV", "NEXT", "KEY_B", "KEY_A"]
         self.toast = ""
         self.toast_until = 0.0
         self.running = True
@@ -194,11 +204,13 @@ class GhostWatchApp:
         self.board.start()
         self.rf_scan.start()
         self.gps.start()
+        self.vault.start()
 
     def stop_sources(self) -> None:
         self.board.stop()
         self.rf_scan.stop()
         self.gps.stop()
+        self.vault.stop()
 
     def tick(self) -> None:
         now = time.monotonic()
@@ -221,6 +233,8 @@ class GhostWatchApp:
                     merged = list(wifi) + list(ble)
                     merged.sort(key=lambda x: (x.cam_score, x.rssi), reverse=True)
                     self.state.emitters = merged[:24]
+                if self.in_vault:
+                    self.vault.update(self.state)
 
             self.geiger.maybe_click(
                 self.state.geiger_audio,
@@ -229,7 +243,26 @@ class GhostWatchApp:
             )
 
     def handle_action(self, act: str) -> None:
-        if act == "QUIT":
+        if self.in_vault:
+            self._handle_vault_action(act)
+            return
+
+        # Classic Konami Code (Up Up Down Down Left Right Left Right B A) unlocks TSCM Vault
+        self._konami_buf.append(act)
+        if len(self._konami_buf) > 10:
+            self._konami_buf = self._konami_buf[-10:]
+        if self._konami_buf == self._konami_seq:
+            self._konami_buf.clear()
+            self.in_vault = True
+            self.vault.state.active = True
+            self.vault.state.blackout = False
+            self.vault_tool = 0
+            self.vault_cursor = 0
+            self.vault_unlock_frames = 12
+            self.set_toast("TSCM Vault unlocked (Konami)", 2500)
+            return
+
+        if act in ("QUIT", "ESC"):
             self.running = False
             return
         if act.startswith("TAB_"):
@@ -397,9 +430,75 @@ class GhostWatchApp:
         elif key == "quit":
             self.running = False
 
+    def _handle_vault_action(self, act: str) -> None:
+        if self.vault.state.blackout:
+            self.vault.state.blackout = False
+            self.vault_tool = 0
+            self.set_toast("OPSEC Blackout ended", 2000)
+            return
+        if act == "QUIT":
+            self.running = False
+            return
+        if act.startswith("TAB_"):
+            self.in_vault = False
+            self.vault.state.active = False
+            self.page = int(act.split("_")[1])
+            return
+        if act == "ESC":
+            if self.vault_tool != 0:
+                self.vault_tool = 0
+                self.vault_cursor = 0
+            else:
+                self.in_vault = False
+                self.vault.state.active = False
+                self.set_toast("Returned to GhostWatch HUD", 1800)
+            return
+        with self.lock:
+            if self.vault_tool == 0:
+                if act == "UP":
+                    self.vault_cursor = (self.vault_cursor - 1) % 5
+                elif act == "DOWN":
+                    self.vault_cursor = (self.vault_cursor + 1) % 5
+                elif act == "ENTER":
+                    if self.vault_cursor == 4:
+                        self.vault.state.blackout = True
+                        if self.state.board_connected:
+                            self.board.send_cmd("CMD:LED:stealth")
+                    else:
+                        self.vault_tool = self.vault_cursor + 1
+                        self.vault_cursor = 0
+            elif act == "CLEAR":
+                self.vault.clear()
+                self.set_toast("Vault alerts cleared", 2000)
+            elif act == "RECAL" and self.vault_tool == 2:
+                cnt = self.vault.lock_room(self.state)
+                self.set_toast(f"Room baseline LOCKED ({cnt} RF)", 2200)
+            elif self.vault_tool in (1, 2):
+                hits = self.vault.state.sweep_hits if self.vault_tool == 2 else self.vault.state.tscm_hits
+                if act == "UP" and hits:
+                    self.vault_cursor = (self.vault_cursor - 1) % len(hits)
+                elif act == "DOWN" and hits:
+                    self.vault_cursor = (self.vault_cursor + 1) % len(hits)
+                elif act == "ENTER" and hits:
+                    h = hits[min(self.vault_cursor, len(hits) - 1)]
+                    self._lock_foxhunt(self.state, h.mac, h.label, h.rssi)
+                    self.in_vault = False
+                    self.vault.state.active = False
+                    self.page = 4
+
     def render_frame(self):
         with self.lock:
             active_toast = self.toast if time.monotonic() < self.toast_until else ""
+            if self.in_vault:
+                if self.vault.state.blackout:
+                    from PIL import Image
+                    return Image.new("RGB", (W, H), (0, 0, 0))
+                if self.vault_unlock_frames > 0:
+                    self.vault_unlock_frames -= 1
+                    return self.ui.render_vault_unlock(12 - self.vault_unlock_frames)
+                return self.ui.render_vault(
+                    self.state, self.vault.state, self.vault_tool, self.vault_cursor, toast=active_toast
+                )
             return self.ui.render(
                 self.state,
                 self.page,
@@ -568,11 +667,12 @@ def run_preview() -> None:
     lbl.pack(padx=8, pady=8)
 
     tk_key_map = {
-        "Escape": "QUIT", "q": "QUIT", "1": "TAB_0", "2": "TAB_1", "3": "TAB_2",
+        "Escape": "ESC", "q": "QUIT", "1": "TAB_0", "2": "TAB_1", "3": "TAB_2",
         "4": "TAB_3", "5": "TAB_4", "6": "TAB_5", "7": "TAB_6", "Tab": "NEXT",
         "Left": "PREV", "Right": "NEXT", "Up": "UP", "Down": "DOWN",
         "Return": "ENTER", "space": "ENTER", "s": "SIM", "z": "ZONE",
         "m": "MUTE", "r": "RECAL", "c": "CLEAR", "x": "STOP",
+        "b": "KEY_B", "a": "KEY_A",
     }
 
     def on_key(ev):

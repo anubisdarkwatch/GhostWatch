@@ -17,6 +17,9 @@ void adv_audio_geiger_tick(bool enabled, bool fox_active, int8_t rssi_dbm);
 /** Play a short alert beep (e.g. CSI Perimeter Sentry breach). */
 void adv_audio_alert_beep(bool enabled);
 
+/** Play retro 3-note Konami Vault unlock chime. */
+void adv_audio_vault_chime(bool enabled);
+
 #ifdef __cplusplus
 }
 #endif

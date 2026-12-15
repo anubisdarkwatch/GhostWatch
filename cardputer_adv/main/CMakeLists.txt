@@ -6,6 +6,7 @@ idf_component_register(
         "adv_audio.c"
         "adv_c6_link.c"
         "adv_standalone.c"
+        "adv_vault.c"
         "adv_ui.c"
     INCLUDE_DIRS "."
     REQUIRES

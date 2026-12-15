@@ -30,6 +30,9 @@ typedef enum {
     ADV_ACT_CLEAR,
     ADV_ACT_STOP,
     ADV_ACT_UART_CYCLE,
+    ADV_ACT_KEY_B,
+    ADV_ACT_KEY_A,
+    ADV_ACT_ESC,
 } adv_action_t;
 
 /** Initialize shared internal I2C bus (SDA=8, SCL=9) and TCA8418 keyboard (0x34) + G0 button. */

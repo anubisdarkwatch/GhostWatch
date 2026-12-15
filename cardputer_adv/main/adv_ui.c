@@ -782,3 +782,254 @@ void adv_ui_render(
     draw_bottombar(page, toast);
     adv_display_flush();
 }
+
+/* ── Konami Code Crimson Glitch Unlock Flash ───────────────────────────────── */
+void adv_ui_vault_unlock(int frame)
+{
+    s_rng = 0xDEADBEEFu ^ (uint32_t)(frame * 1103515245u);
+    adv_display_clear(COL_BG);
+    adv_display_rrect(2, 2, ADV_LCD_W - 4, ADV_LCD_H - 4, COL_RED);
+
+    const uint16_t *spr = (frame & 1) ? s_spr_anubis : s_spr_ghost;
+    blit_glitch_sprite(spr, (frame & 1) ? s_spr_ghost : s_spr_anubis, 45,
+                       (ADV_LCD_W - ADV_SPR_SIZE) / 2, 6, 14, 6, true);
+    for (int b = 0; b < 7; b++) {
+        int gy = 8 + (int)(glitch_rand() % 116);
+        int gw = 30 + (int)(glitch_rand() % 120);
+        int gx = (int)(glitch_rand() % (uint32_t)(ADV_LCD_W - gw));
+        adv_display_hline(gx, gy, gw, (b & 1) ? COL_RED : COL_PURPLE);
+    }
+    adv_display_fill_rrect(24, 48, 192, 38, COL_BAR_BG);
+    adv_display_rrect(24, 48, 192, 38, COL_RED);
+    adv_display_text_bold(42, 55, "// TSCM VAULT //", COL_RED, 1);
+    adv_display_text_bold(52, 70, "ACCESS GRANTED", COL_EMERALD, 1);
+    adv_display_flush();
+}
+
+/* ── Hidden Counter-Surveillance TSCM Vault UI ─────────────────────────────── */
+static void draw_vault_topbar(const vault_state_t *vs, const char *title)
+{
+    adv_display_fill_rect(0, 0, ADV_LCD_W, 14, adv_rgb(28, 10, 18));
+    adv_display_hline(0, 14, ADV_LCD_W, COL_RED);
+    adv_display_pill_bold(3, 1, "VAULT", COL_WHITE, COL_RED, 3, 12);
+    adv_display_text_bold(48, 3, title, COL_WHITE, 1);
+    char chs[12];
+    snprintf(chs, sizeof(chs), "CH%02u", vs->cur_ch);
+    adv_display_text_bold(ADV_LCD_W - 32, 3, chs, COL_AMBER, 1);
+}
+
+static void draw_vault_bottombar(const char *hint, const char *toast)
+{
+    adv_display_fill_rect(0, 123, ADV_LCD_W, 12, adv_rgb(24, 10, 18));
+    adv_display_hline(0, 123, ADV_LCD_W, COL_RED);
+    char buf[42];
+    if (toast && toast[0]) {
+        clip_copy(buf, sizeof(buf), toast, 34);
+        adv_display_text_bold(4, 126, buf, COL_AMBER, 1);
+    } else {
+        clip_copy(buf, sizeof(buf), hint, 38);
+        adv_display_text(4, 126, buf, COL_MUTED, 1);
+    }
+}
+
+void adv_ui_render_vault(
+    const gw_state_t *st,
+    const vault_state_t *vs,
+    vault_tool_t tool,
+    int cursor,
+    const char *toast)
+{
+    adv_display_clear(COL_BG);
+    char buf[44];
+
+    if (tool == VAULT_TOOL_MENU) {
+        draw_vault_topbar(vs, "TSCM SUITE");
+        adv_display_fill_rrect(3, 17, 234, 104, COL_PANEL);
+        adv_display_rrect(3, 17, 234, 104, COL_RED);
+
+        static const char *items[6] = {
+            "Wi-Fi Attack IDS",
+            "TSCM Watchlist",
+            "Room Bug Sweep",
+            "13-Ch Frame Mon",
+            "Probe / Stalker",
+            "OPSEC Blackout",
+        };
+        if (cursor < 0) cursor = 0;
+        if (cursor >= 6) cursor = 5;
+        int start = cursor - 2;
+        if (start > 1) start = 1;
+        if (start < 0) start = 0;
+
+        for (int r = 0; r < 5; r++) {
+            int idx = start + r;
+            int ry = 21 + r * 19;
+            bool sel = (idx == cursor);
+            if (sel) {
+                adv_display_fill_rrect(7, ry, 226, 18, adv_rgb(46, 18, 32));
+                adv_display_rrect(7, ry, 226, 18, COL_RED);
+            }
+            adv_display_text_bold(12, ry + 5, items[idx], sel ? COL_WHITE : COL_TEXT, 1);
+
+            uint16_t vc = COL_CYAN;
+            if (idx == 0) {
+                bool al = vs->deauth_alert || vs->evil_twin_alert || vs->flood_alert;
+                snprintf(buf, sizeof(buf), "%s", al ? "ALERT!" : "CLEAN");
+                vc = al ? COL_RED : COL_EMERALD;
+            } else if (idx == 1) {
+                snprintf(buf, sizeof(buf), "HIT:%u", vs->tscm_cnt);
+                vc = vs->tscm_cnt ? COL_AMBER : COL_MUTED;
+            } else if (idx == 2) {
+                snprintf(buf, sizeof(buf), "%s", vs->room_locked ? "LOCKED" : "OPEN");
+                vc = vs->room_locked ? COL_EMERALD : COL_AMBER;
+            } else if (idx == 3) {
+                snprintf(buf, sizeof(buf), "%upps", (unsigned)(vs->bcn_pps + vs->prb_pps + vs->dat_pps));
+            } else if (idx == 4) {
+                snprintf(buf, sizeof(buf), "PRB:%u", vs->probe_cnt);
+                vc = COL_PURPLE;
+            } else {
+                snprintf(buf, sizeof(buf), "STEALTH");
+                vc = COL_RED;
+            }
+            int tw = (int)strlen(buf) * 7;
+            adv_display_text_bold(228 - tw, ry + 5, buf, vc, 1);
+        }
+        draw_vault_bottombar(";/.:Sel Ent:Open Esc:Exit Vault", toast);
+    } else if (tool == VAULT_TOOL_IDS) {
+        draw_vault_topbar(vs, "WIFI ATTACK IDS");
+        bool any = vs->deauth_alert || vs->evil_twin_alert || vs->flood_alert;
+        adv_display_fill_rrect(3, 17, 234, 34, COL_PANEL);
+        adv_display_rrect(3, 17, 234, 34, any ? COL_RED : COL_EMERALD);
+        adv_display_pill_bold(8, 21, any ? "ATTACK!" : "PASSIVE OK",
+                              any ? COL_WHITE : COL_BG, any ? COL_RED : COL_EMERALD, 4, 14);
+        snprintf(buf, sizeof(buf), "DEA:%u/5s", vs->deauth_5s);
+        adv_display_text_bold(110, 24, buf, vs->deauth_5s ? COL_RED : COL_TEXT, 1);
+        snprintf(buf, sizeof(buf), "TOT:%lu  BCN:%u  PRB:%u",
+                 (unsigned long)vs->deauth_total, vs->bcn_pps, vs->prb_pps);
+        adv_display_text(8, 39, buf, COL_MUTED, 1);
+
+        adv_display_fill_rrect(3, 55, 234, 65, COL_PANEL);
+        adv_display_rrect(3, 55, 234, 65, COL_BORDER);
+        if (vs->deauth_alert) {
+            adv_display_text_bold(9, 61, "DEAUTH / DISASSOC FLOOD!", COL_RED, 1);
+            snprintf(buf, sizeof(buf), "SRC: %s CH%u", vs->attacker_mac, vs->attacker_ch);
+            adv_display_text_bold(9, 75, buf, COL_WHITE, 1);
+        } else {
+            adv_display_text_bold(9, 61, "Deauth/Disassoc: Quiet", COL_EMERALD, 1);
+            snprintf(buf, sizeof(buf), "Last MAC: %s", vs->attacker_mac[0] ? vs->attacker_mac : "None");
+            adv_display_text(9, 75, buf, COL_MUTED, 1);
+        }
+        if (vs->evil_twin_alert) {
+            snprintf(buf, sizeof(buf), "EVIL TWIN: %s", vs->evil_ssid);
+            adv_display_text_bold(9, 93, buf, COL_RED, 1);
+        } else {
+            adv_display_text_bold(9, 93, "Evil-Twin Clones: None", COL_EMERALD, 1);
+        }
+        snprintf(buf, sizeof(buf), "Mgmt Flood: %s", vs->flood_alert ? "DETECTED!" : "Normal");
+        adv_display_text(9, 107, buf, vs->flood_alert ? COL_AMBER : COL_MUTED, 1);
+        draw_vault_bottombar("C:Clear Alerts  Esc:Vault Menu", toast);
+    } else if (tool == VAULT_TOOL_TSCM || tool == VAULT_TOOL_SWEEP) {
+        bool is_sweep = (tool == VAULT_TOOL_SWEEP);
+        draw_vault_topbar(vs, is_sweep ? "ROOM BUG SWEEP" : "TSCM WATCHLIST");
+
+        adv_display_fill_rrect(3, 17, 234, 22, COL_PANEL);
+        adv_display_rrect(3, 17, 234, 22, is_sweep && vs->room_locked ? COL_EMERALD : COL_BORDER);
+        if (is_sweep) {
+            if (vs->room_locked) {
+                snprintf(buf, sizeof(buf), "LOCKED (%u base) | ANOM: %u", vs->room_base_cnt, vs->sweep_cnt);
+                adv_display_text_bold(8, 24, buf, vs->sweep_cnt ? COL_RED : COL_EMERALD, 1);
+            } else {
+                adv_display_text_bold(8, 24, "Press R to LOCK room baseline", COL_AMBER, 1);
+            }
+        } else {
+            snprintf(buf, sizeof(buf), "ALPR/Bodycam/Cam/Burst: %u hits", vs->tscm_cnt);
+            adv_display_text_bold(8, 24, buf, vs->tscm_cnt ? COL_AMBER : COL_CYAN, 1);
+        }
+
+        adv_display_fill_rrect(3, 42, 234, 78, COL_PANEL);
+        adv_display_rrect(3, 42, 234, 78, COL_BORDER);
+        const vault_hit_t *hits = is_sweep ? vs->sweep_hits : vs->tscm_hits;
+        int n = is_sweep ? vs->sweep_cnt : vs->tscm_cnt;
+        if (n == 0) {
+            adv_display_text_bold(16, 74, is_sweep ? "Room clean (no NEW/HOT RF)" : "No TSCM signatures flagged",
+                                  COL_EMERALD, 1);
+        } else {
+            if (cursor < 0) cursor = 0;
+            if (cursor >= n) cursor = n - 1;
+            int start = cursor - 1;
+            if (start > n - 4) start = n - 4;
+            if (start < 0) start = 0;
+            for (int r = 0; r < 4 && (start + r) < n; r++) {
+                int idx = start + r;
+                const vault_hit_t *h = &hits[idx];
+                int ry = 45 + r * 18;
+                bool sel = (idx == cursor);
+                if (sel) {
+                    adv_display_fill_rrect(6, ry, 228, 17, adv_rgb(46, 18, 32));
+                    adv_display_rrect(6, ry, 228, 17, COL_RED);
+                }
+                uint16_t tbg = (strcmp(h->tag, "ALPR") == 0 || strcmp(h->tag, "PINEAP") == 0 ||
+                                strcmp(h->tag, "NEW") == 0 || strcmp(h->tag, "HOT") == 0) ? COL_RED : COL_AMBER;
+                adv_display_pill_bold(8, ry + 2, h->tag, tbg == COL_RED ? COL_WHITE : COL_BG, tbg, 2, 12);
+                char nm[14];
+                clip_copy(nm, sizeof(nm), h->label, 11);
+                adv_display_text_bold(62, ry + 5, nm, sel ? COL_WHITE : COL_TEXT, 1);
+                snprintf(buf, sizeof(buf), "%4ddB", (int)h->rssi);
+                adv_display_text_bold(186, ry + 5, buf, COL_CYAN, 1);
+            }
+        }
+        draw_vault_bottombar(is_sweep ? "R:LockRoom Ent:Foxhunt Esc:Back" : ";/.:Sel Ent:Foxhunt Esc:Back", toast);
+    } else if (tool == VAULT_TOOL_CHAN) {
+        draw_vault_topbar(vs, "13-CH FRAME MON");
+        adv_display_fill_rrect(3, 17, 234, 83, COL_PANEL);
+        adv_display_rrect(3, 17, 234, 83, COL_BORDER);
+
+        uint16_t mx = 10;
+        for (int i = 0; i < 13; i++) if (vs->ch_pkts[i] > mx) mx = vs->ch_pkts[i];
+        for (int i = 0; i < 13; i++) {
+            int bh = (int)((vs->ch_pkts[i] * 62U) / mx);
+            if (bh < 2 && vs->ch_pkts[i] > 0) bh = 2;
+            int x0 = 10 + i * 17;
+            uint16_t bc = ((i + 1) == vs->cur_ch) ? COL_WHITE
+                        : (bh > 44 ? COL_RED : (bh > 24 ? COL_AMBER : COL_CYAN));
+            if (bh > 0) adv_display_fill_rect(x0, 84 - bh, 12, bh, bc);
+            if (i == 0 || i == 5 || i == 10 || i == 12) {
+                snprintf(buf, sizeof(buf), "%d", i + 1);
+                adv_display_text_bold(x0, 87, buf, COL_TEXT, 1);
+            }
+        }
+        snprintf(buf, sizeof(buf), "BCN:%u  PRB:%u  DAT:%u  DEA:%u",
+                 vs->bcn_pps, vs->prb_pps, vs->dat_pps, vs->dea_pps);
+        adv_display_fill_rrect(3, 103, 234, 17, COL_PANEL);
+        adv_display_rrect(3, 103, 234, 17, COL_BORDER);
+        adv_display_text_bold(8, 108, buf, COL_TEXT, 1);
+        draw_vault_bottombar("Auto-hopping Ch 1-13  Esc:Back", toast);
+    } else if (tool == VAULT_TOOL_PROBES) {
+        draw_vault_topbar(vs, "PROBE / STALKER");
+        adv_display_fill_rrect(3, 17, 234, 19, COL_PANEL);
+        adv_display_rrect(3, 17, 234, 19, COL_PURPLE);
+        snprintf(buf, sizeof(buf), "Probes:%u  C6 Shadows:%u", vs->probe_cnt, st->shadow_cnt);
+        adv_display_text_bold(8, 23, buf, COL_PURPLE, 1);
+
+        adv_display_fill_rrect(3, 39, 234, 81, COL_PANEL);
+        adv_display_rrect(3, 39, 234, 81, COL_BORDER);
+        if (vs->probe_cnt == 0) {
+            adv_display_text_bold(14, 72, "Listening for device probes...", COL_MUTED, 1);
+        } else {
+            int start = vs->probe_cnt > 4 ? (vs->probe_cnt - 4) : 0;
+            for (int r = 0; r < 4 && (start + r) < vs->probe_cnt; r++) {
+                const vault_probe_t *pr = &vs->probes[start + r];
+                int ry = 43 + r * 18;
+                char nm[16];
+                clip_copy(nm, sizeof(nm), pr->ssid, 13);
+                adv_display_text_bold(8, ry + 3, nm, COL_WHITE, 1);
+                adv_display_text(106, ry + 3, pr->mac_tail, COL_MUTED, 1);
+                snprintf(buf, sizeof(buf), "x%u %ddB", pr->count, (int)pr->rssi);
+                adv_display_text_bold(166, ry + 3, buf, COL_CYAN, 1);
+            }
+        }
+        draw_vault_bottombar("C:Clear Probes  Esc:Vault Menu", toast);
+    }
+
+    adv_display_flush();
+}
