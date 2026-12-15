@@ -585,7 +585,7 @@ def run_preview() -> None:
     root.bind("<Key>", on_key)
     photo_ref = [None]
     splash_f = [0]
-    splash_total = 56
+    splash_total = 92
 
     def loop():
         if not app.running:
@@ -629,8 +629,8 @@ def run_framebuffer() -> None:
 
     app.start_sources()
     try:
-        # Cyberpunk glitch boot splash (~3.1s, any key skips straight to HUD)
-        splash_total = 56
+        # Cyberpunk glitch boot splash (~5.0s with 2.75s GhostWatch hold; any key skips)
+        splash_total = 92
         for f in range(splash_total):
             if not app.running or kb.poll_actions():
                 break

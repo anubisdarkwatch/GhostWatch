@@ -225,24 +225,25 @@ void adv_ui_splash(int frame, int total_frames)
             adv_display_hline(gx, gy, gw, gc);
         }
     } else {
-        /* Beat 5: Clean GhostWatch Phantom lock + ethereal float + glitch-decode title */
-        int k = frame - 64; /* 0..25 */
-        int bob = (int)lroundf(sinf((float)k * 0.35f) * 2.0f);
-        int micro_glitch = (k == 1 || k == 14) ? 2 : 0;
+        /* Beat 5: Clean GhostWatch Phantom lock + ethereal float + glitch-decode title (~2.75s hold) */
+        int k = frame - 64; /* 0..80 */
+        int bob = (int)lroundf(sinf((float)k * 0.22f) * 2.5f);
+        int micro_glitch = (k == 1 || k == 24 || k == 54) ? 2 : 0;
         blit_glitch_sprite(s_spr_ghost, NULL, 0, 10, 11 + bob, micro_glitch, micro_glitch, false);
 
         int rev1 = (k / 2) + 1;
         int rev2 = (k >= 6) ? ((k - 6) / 2) + 1 : 0;
-        draw_glitch_word(122, 22, "GHOST", rev1, COL_CYAN, 2);
-        draw_glitch_word(122, 42, "WATCH", rev2, COL_WHITE, 2);
+        draw_glitch_word(122, 20, "GHOST", rev1, COL_CYAN, 2);
+        draw_glitch_word(122, 40, "WATCH", rev2, COL_WHITE, 2);
 
         if (k >= 10) {
-            adv_display_pill_bold(122, 65, "v3.0", COL_BG, COL_EMERALD, 4, 12);
-            adv_display_text_bold(160, 67, "SENTINEL", COL_AMBER, 1);
+            adv_display_pill_bold(122, 63, "v3.0", COL_BG, COL_EMERALD, 4, 12);
+            adv_display_text_bold(160, 65, "SENTINEL", COL_AMBER, 1);
         }
         if (k >= 14) {
-            adv_display_text_bold(122, 84, "RF/GNSS SHIELD", COL_TEXT, 1);
-            adv_display_text(122, 97, "CARDPUTER-ADV", COL_MUTED, 1);
+            adv_display_text_bold(122, 82, "RF/GNSS SHIELD", COL_TEXT, 1);
+            adv_display_text(122, 95, "DEFENSIVE RECON", COL_CYAN, 1);
+            adv_display_text(122, 106, "CARDPUTER-ADV", COL_MUTED, 1);
         }
 
         /* Subtle bottom progress sweep */

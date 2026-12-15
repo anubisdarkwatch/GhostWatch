@@ -225,8 +225,8 @@ void app_main(void)
     adv_standalone_init(&s_state);
     adv_c6_link_init(&s_state, s_mtx);
 
-    /* Animated ~3.2s cyberpunk glitch splash: Rabbit-Labs -> Anubis -> GhostWatch (any key skips) */
-    const int splash_frames = 90;
+    /* Animated ~4.9s cyberpunk glitch splash: Rabbit-Labs -> Anubis -> 2.75s GhostWatch hold (any key skips) */
+    const int splash_frames = 145;
     for (int f = 0; f < splash_frames; f++) {
         adv_ui_splash(f, splash_frames);
         if (adv_keyboard_poll() != ADV_ACT_NONE) break;

@@ -239,21 +239,22 @@ class GhostWatchUI:
                 d.line([gx, gy, gx + gw, gy], fill=(EMERALD, CYAN, RED)[b % 3], width=2)
         else:
             k = max(0, frame - 42)
-            bob = int(round(math.sin(k * 0.45) * 2.5))
-            mg = 3 if k in (0, 8) else 0
+            bob = int(round(math.sin(k * 0.25) * 2.5))
+            mg = 3 if k in (0, 18, 36) else 0
             if spr_g:
                 self._glitch_blit(img, spr_g, None, 0.0, 14, 14 + bob, mg, mg, rng)
             glyphs = "#$%@01X7*+"
             w1 = "".join(ch if i <= k else (rng.choice(glyphs) if i == k + 1 else "") for i, ch in enumerate("GHOST"))
             w2 = "".join(ch if i <= k - 3 else (rng.choice(glyphs) if i == k - 2 else "") for i, ch in enumerate("WATCH"))
-            d.text((156, 26), w1, fill=CYAN, font=self.f_xl)
-            d.text((156, 52), w2, fill=WHITE, font=self.f_xl)
+            d.text((156, 22), w1, fill=CYAN, font=self.f_xl)
+            d.text((156, 48), w2, fill=WHITE, font=self.f_xl)
             if k >= 4:
-                self._pill(d, 156, 84, "v3.0", BG, EMERALD, self.f_sm_b, pad_x=6, h=15)
-                d.text((198, 86), "SENTINEL", fill=AMBER, font=self.f_sm_b)
+                self._pill(d, 156, 80, "v3.0", BG, EMERALD, self.f_sm_b, pad_x=6, h=15)
+                d.text((198, 82), "SENTINEL", fill=AMBER, font=self.f_sm_b)
             if k >= 7:
-                d.text((156, 108), "RF / GNSS SHIELD", fill=TEXT, font=self.f_sm_b)
-                d.text((156, 124), "CARDPUTER ZERO", fill=MUTED, font=self.f_xs)
+                d.text((156, 102), "RF / GNSS SHIELD", fill=TEXT, font=self.f_sm_b)
+                d.text((156, 117), "DEFENSIVE RECON", fill=CYAN, font=self.f_xs)
+                d.text((156, 130), "CARDPUTER ZERO", fill=MUTED, font=self.f_xs)
             pct = min(100, int(((frame + 1) * 100) / max(1, total_frames)))
             d.rounded_rectangle([14, 154, W - 14, 161], radius=3, fill=PANEL)
             fw = int(((W - 30) * pct) / 100)
