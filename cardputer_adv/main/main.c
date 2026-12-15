@@ -63,9 +63,13 @@ static void enter_vault(void)
     s_vault_tool = VAULT_TOOL_MENU;
     s_vault_cursor = 0;
     adv_audio_vault_chime(s_state.geiger_audio);
-    for (int f = 0; f < 14; f++) {
+    for (int f = 0; f < 60; f++) {
         adv_ui_vault_unlock(f);
-        vTaskDelay(pdMS_TO_TICKS(32));
+        if (f >= 18) {
+            adv_action_t skip = adv_keyboard_poll();
+            if (skip == ADV_ACT_ENTER || skip == ADV_ACT_ESC) break;
+        }
+        vTaskDelay(pdMS_TO_TICKS(34));
     }
     adv_vault_set_active(true);
     set_toast("TSCM Vault unlocked (passive IDS)", 2600);

@@ -258,7 +258,7 @@ class GhostWatchApp:
             self.vault.state.blackout = False
             self.vault_tool = 0
             self.vault_cursor = 0
-            self.vault_unlock_frames = 12
+            self.vault_unlock_frames = 26
             self.set_toast("TSCM Vault unlocked (Konami)", 2500)
             return
 
@@ -495,7 +495,7 @@ class GhostWatchApp:
                     return Image.new("RGB", (W, H), (0, 0, 0))
                 if self.vault_unlock_frames > 0:
                     self.vault_unlock_frames -= 1
-                    return self.ui.render_vault_unlock(12 - self.vault_unlock_frames)
+                    return self.ui.render_vault_unlock(26 - self.vault_unlock_frames)
                 return self.ui.render_vault(
                     self.state, self.vault.state, self.vault_tool, self.vault_cursor, toast=active_toast
                 )

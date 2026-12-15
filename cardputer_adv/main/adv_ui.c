@@ -783,26 +783,38 @@ void adv_ui_render(
     adv_display_flush();
 }
 
-/* ── Konami Code Crimson Glitch Unlock Flash ───────────────────────────────── */
+/* ── Konami Code Crimson Glitch Unlock Flash (~2.0s dramatic reveal) ───────── */
 void adv_ui_vault_unlock(int frame)
 {
     s_rng = 0xDEADBEEFu ^ (uint32_t)(frame * 1103515245u);
     adv_display_clear(COL_BG);
-    adv_display_rrect(2, 2, ADV_LCD_W - 4, ADV_LCD_H - 4, COL_RED);
+    bool settled = (frame >= 24);
+    adv_display_rrect(2, 2, ADV_LCD_W - 4, ADV_LCD_H - 4, settled ? COL_EMERALD : COL_RED);
 
-    const uint16_t *spr = (frame & 1) ? s_spr_anubis : s_spr_ghost;
-    blit_glitch_sprite(spr, (frame & 1) ? s_spr_ghost : s_spr_anubis, 45,
-                       (ADV_LCD_W - ADV_SPR_SIZE) / 2, 6, 14, 6, true);
-    for (int b = 0; b < 7; b++) {
-        int gy = 8 + (int)(glitch_rand() % 116);
-        int gw = 30 + (int)(glitch_rand() % 120);
-        int gx = (int)(glitch_rand() % (uint32_t)(ADV_LCD_W - gw));
-        adv_display_hline(gx, gy, gw, (b & 1) ? COL_RED : COL_PURPLE);
+    if (!settled) {
+        const uint16_t *spr = (frame & 1) ? s_spr_anubis : s_spr_ghost;
+        blit_glitch_sprite(spr, (frame & 1) ? s_spr_ghost : s_spr_anubis, 45,
+                           (ADV_LCD_W - ADV_SPR_SIZE) / 2, 6, 14, 6, true);
+        for (int b = 0; b < 7; b++) {
+            int gy = 8 + (int)(glitch_rand() % 116);
+            int gw = 30 + (int)(glitch_rand() % 120);
+            int gx = (int)(glitch_rand() % (uint32_t)(ADV_LCD_W - gw));
+            adv_display_hline(gx, gy, gw, (b & 1) ? COL_RED : COL_PURPLE);
+        }
+    } else {
+        int mg = (frame == 25 || frame == 42) ? 3 : 0;
+        blit_glitch_sprite(s_spr_anubis, NULL, 0, (ADV_LCD_W - ADV_SPR_SIZE) / 2, 6, mg, mg, false);
     }
-    adv_display_fill_rrect(24, 48, 192, 38, COL_BAR_BG);
-    adv_display_rrect(24, 48, 192, 38, COL_RED);
-    adv_display_text_bold(42, 55, "// TSCM VAULT //", COL_RED, 1);
-    adv_display_text_bold(52, 70, "ACCESS GRANTED", COL_EMERALD, 1);
+
+    adv_display_fill_rrect(20, 44, 200, 46, COL_BAR_BG);
+    adv_display_rrect(20, 44, 200, 46, settled ? COL_EMERALD : COL_RED);
+    adv_display_text_bold(42, 52, "// TSCM VAULT //", COL_RED, 1);
+    if (frame >= 8) {
+        adv_display_text_bold(50, 66, "ACCESS GRANTED", COL_EMERALD, 1);
+    }
+    if (settled) {
+        adv_display_text(44, 79, "COUNTER-SURVEILLANCE", COL_MUTED, 1);
+    }
     adv_display_flush();
 }
 
