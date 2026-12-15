@@ -19,7 +19,7 @@
 #define ED_CH_COUNT        16
 #define SKY_MAX_SATS       10
 #define SUBGHZ_BANDS       4
-#define CTRL_ITEM_COUNT    9
+#define CTRL_ITEM_COUNT    10
 
 typedef enum {
     PAGE_SENTINEL = 0,
@@ -103,7 +103,16 @@ typedef struct {
     uint8_t  subghz_peak_idx;
     int8_t   subghz_max_delta;
 
-    /* CSI Sparkline */
+    /* CSI 4-Feature DSP + Multi-Path SCOPE + Sparkline */
+    uint8_t  csi_state;      /* 0=CAL, 1=LOW, 2=STILL, 3=MAYBE, 4=MOTION */
+    uint8_t  csi_cal_pct;
+    uint8_t  csi_rel;
+    uint8_t  csi_presence;
+    uint8_t  csi_targets;
+    uint8_t  csi_amp;
+    uint8_t  csi_phase;
+    uint8_t  csi_corr;
+    uint8_t  csi_path_sc[4];
     uint8_t  csi_hist[CSI_SPARK_LEN];
     uint8_t  csi_hist_len;
 } GhostWatchState;
@@ -129,6 +138,9 @@ typedef struct {
     uint8_t prev_level;
     uint16_t prev_breach_cnt;
     bool geiger_audio;
+    bool privacy_mode;
+    bool csi_scope_view;
+    bool rtc_synced;
     uint32_t last_geiger_tick;
     uint32_t last_subghz_tick;
     GhostWatchState st;
@@ -321,10 +333,10 @@ static void parse_line(GhostWatchApp* app, char* line) {
         return;
     }
 
-    /* 5. v3.0 Extension ($EX): Zones, CSI Sentry, Cams, Foxhunt */
+    /* 5. v3.1 Extension ($EX): Zones, CSI Sentry + 4-Feature DSP/SCOPE, Cams, Foxhunt */
     if((tag = strstr(line, "$EX,")) != NULL) {
-        char* f[16] = {0};
-        int nf = split_csv(tag + 4, f, 16);
+        char* f[24] = {0};
+        int nf = split_csv(tag + 4, f, 24);
         if(nf >= 13) {
             furi_mutex_acquire(app->mutex, FuriWaitForever);
             GhostWatchState* s = &app->st;
@@ -345,10 +357,40 @@ static void parse_line(GhostWatchApp* app, char* line) {
             strncpy(s->fox_mac, f[12], sizeof(s->fox_mac) - 1);
             s->fox_mac[sizeof(s->fox_mac) - 1] = '\0';
             if(nf >= 14) s->zone_saved_cnt = (uint8_t)atoi(f[13]);
+            if(nf >= 22) {
+                s->csi_state    = (uint8_t)atoi(f[14]);
+                s->csi_cal_pct  = (uint8_t)atoi(f[15]);
+                s->csi_rel      = (uint8_t)atoi(f[16]);
+                s->csi_presence = (uint8_t)atoi(f[17]);
+                s->csi_targets  = (uint8_t)atoi(f[18]);
+                s->csi_amp      = (uint8_t)atoi(f[19]);
+                s->csi_phase    = (uint8_t)atoi(f[20]);
+                s->csi_corr     = (uint8_t)atoi(f[21]);
+            }
+            if(nf >= 23) {
+                int p0 = 0, p1 = 0, p2 = 0, p3 = 0;
+                if(sscanf(f[22], "%d:%d:%d:%d", &p0, &p1, &p2, &p3) == 4) {
+                    s->csi_path_sc[0] = (uint8_t)p0;
+                    s->csi_path_sc[1] = (uint8_t)p1;
+                    s->csi_path_sc[2] = (uint8_t)p2;
+                    s->csi_path_sc[3] = (uint8_t)p3;
+                }
+            }
 
+            bool need_rtc = !app->rtc_synced;
+            if(need_rtc) app->rtc_synced = true;
             bool new_breach = (s->breach_cnt > app->prev_breach_cnt);
             app->prev_breach_cnt = s->breach_cnt;
             furi_mutex_release(app->mutex);
+
+            if(need_rtc) {
+                uint32_t ep = furi_hal_rtc_get_timestamp();
+                if(ep > 1700000000UL) {
+                    char tcmd[32];
+                    snprintf(tcmd, sizeof(tcmd), "CMD:TIME:%lu\n", (unsigned long)ep);
+                    uart_send_cmd(app, tcmd);
+                }
+            }
 
             if(new_breach && app->notifications) {
                 notification_message(app->notifications, &sequence_double_vibro);
@@ -673,24 +715,61 @@ static void draw_cb(Canvas* canvas, void* ctx) {
         } else if(s->sentry_state >= 1 && s->sentry_state <= 5) {
             snprintf(buf, sizeof(buf), "ARMING %us", (unsigned)s->sentry_state);
             draw_header(canvas, buf, page);
+        } else if(s->csi_presence) {
+            draw_header(canvas, "PRESENCE!", page);
+        } else if(s->csi_state == 0 && s->csi_cal_pct < 100) {
+            snprintf(buf, sizeof(buf), "CSI CAL %u%%", (unsigned)s->csi_cal_pct);
+            draw_header(canvas, buf, page);
         } else {
-            draw_header(canvas, s->csi_alert ? "CSI MOTION!" : "CSI SENTRY", page);
+            draw_header(canvas, app->csi_scope_view ? "CSI SCOPE" : (s->csi_alert ? "CSI MOTION!" : "CSI SENTRY"), page);
         }
 
-        canvas_draw_frame(canvas, 4, 15, 120, 34);
-        for(uint8_t i = 1; i < s->csi_hist_len; i++) {
-            int y0 = 47 - (s->csi_hist[i - 1] * 30) / 100;
-            int y1 = 47 - (s->csi_hist[i] * 30) / 100;
-            canvas_draw_line(canvas, 5 + i - 1, y0, 5 + i, y1);
+        if(app->csi_scope_view) {
+            /* 4-Path Spatial Radar (left) + 4 Path Bars (right) */
+            const int cx = 24, cy = 32, rad = 14;
+            canvas_draw_circle(canvas, cx, cy, rad);
+            canvas_draw_line(canvas, cx - rad, cy, cx + rad, cy);
+            canvas_draw_line(canvas, cx, cy - rad, cx, cy + rad);
+            static const int dx[4] = {-1, 1, -1, 1};
+            static const int dy[4] = {-1, -1, 1, 1};
+            canvas_set_font(canvas, FontSecondary);
+            for(int i = 0; i < 4; i++) {
+                uint8_t sc = s->csi_path_sc[i];
+                int len = 3 + (sc * 10) / 100;
+                int ex = cx + dx[i] * len;
+                int ey = cy + dy[i] * len;
+                canvas_draw_line(canvas, cx, cy, ex, ey);
+                if(sc >= 20) canvas_draw_disc(canvas, ex, ey, 2);
+                int ry = 17 + i * 9;
+                snprintf(buf, sizeof(buf), "P%d", i + 1);
+                canvas_draw_str(canvas, 45, ry + 6, buf);
+                draw_bar(canvas, 58, ry, 46, 6, sc);
+                snprintf(buf, sizeof(buf), "%2u", (unsigned)sc);
+                canvas_draw_str(canvas, 108, ry + 6, buf);
+            }
+            snprintf(buf, sizeof(buf), "T:%u R:%u%% HoldOK:Graph",
+                     (unsigned)s->csi_targets, (unsigned)s->csi_rel);
+            canvas_draw_str(canvas, 2, 62, buf);
+        } else {
+            canvas_draw_frame(canvas, 4, 15, 120, 34);
+            for(uint8_t i = 1; i < s->csi_hist_len; i++) {
+                int y0 = 47 - (s->csi_hist[i - 1] * 30) / 100;
+                int y1 = 47 - (s->csi_hist[i] * 30) / 100;
+                canvas_draw_line(canvas, 5 + i - 1, y0, 5 + i, y1);
+            }
+            canvas_set_font(canvas, FontSecondary);
+            if(s->csi_targets > 0) {
+                snprintf(buf, sizeof(buf), "T:%u R:%u%%", (unsigned)s->csi_targets, (unsigned)s->csi_rel);
+                canvas_draw_str(canvas, 7, 23, buf);
+            }
+            snprintf(buf, sizeof(buf), "M:%u Br:%u OK:%s",
+                     s->csi_mot, (unsigned)s->breach_cnt,
+                     s->sentry_state ? "Dis" : "Arm");
+            canvas_draw_str(canvas, 2, 61, buf);
         }
-        canvas_set_font(canvas, FontSecondary);
-        snprintf(buf, sizeof(buf), "M:%u Br:%u OK:%s",
-                 s->csi_mot, (unsigned)s->breach_cnt,
-                 s->sentry_state ? "Disarm" : "Arm");
-        canvas_draw_str(canvas, 2, 61, buf);
 
     } else if(page == PAGE_FOXHUNT) {
-        snprintf(buf, sizeof(buf), "FOXHUNT %s", geiger_on ? "SND" : "MUT");
+        snprintf(buf, sizeof(buf), "FOXHUNT %s", app->privacy_mode ? "PRV" : (geiger_on ? "SND" : "MUT"));
         draw_header(canvas, buf, page);
         canvas_set_font(canvas, FontSecondary);
 
@@ -699,7 +778,11 @@ static void draw_cb(Canvas* canvas, void* ctx) {
         canvas_draw_str(canvas, 2, 23, buf);
 
         if(s->fox_active) {
-            snprintf(buf, sizeof(buf), "%.7s %s", s->fox_label, s->fox_mac);
+            if(app->privacy_mode) {
+                snprintf(buf, sizeof(buf), "%.3s*** %.8s:XX", s->fox_label, s->fox_mac);
+            } else {
+                snprintf(buf, sizeof(buf), "%.7s %s", s->fox_label, s->fox_mac);
+            }
             canvas_draw_str(canvas, 2, 34, buf);
             int pct = ((s->fox_rssi + 100) * 100) / 65;
             draw_bar(canvas, 2, 37, 124, 9, pct);
@@ -733,8 +816,9 @@ static void draw_cb(Canvas* canvas, void* ctx) {
             case 3: snprintf(buf, sizeof(buf), "Save RF Zone (%u)", s->zone_saved_cnt); break;
             case 4: snprintf(buf, sizeof(buf), "CSI Sentry: %s", s->sentry_state ? "Disarm" : "Arm 5s"); break;
             case 5: snprintf(buf, sizeof(buf), "Foxhunt: %s", s->fox_active ? "Next Target" : "Start"); break;
-            case 6: snprintf(buf, sizeof(buf), "UART: %s", serial_id_name(sid)); break;
-            case 7: snprintf(buf, sizeof(buf), "Reset Anchor Baseline"); break;
+            case 6: snprintf(buf, sizeof(buf), "Privacy: %s", app->privacy_mode ? "MASKED" : "OFF"); break;
+            case 7: snprintf(buf, sizeof(buf), "UART: %s", serial_id_name(sid)); break;
+            case 8: snprintf(buf, sizeof(buf), "Reset Anchor Baseline"); break;
             default: snprintf(buf, sizeof(buf), "Recalibrate CSI Room"); break;
             }
             if(idx == cursor) {
@@ -816,10 +900,14 @@ static void handle_ok_action(GhostWatchApp* app) {
         } else if(cur == 5) {
             uart_send_cmd(app, "CMD:FOX:NEXT\n");
         } else if(cur == 6) {
-            toggle_uart_port(app);
+            furi_mutex_acquire(app->mutex, FuriWaitForever);
+            app->privacy_mode = !app->privacy_mode;
+            furi_mutex_release(app->mutex);
         } else if(cur == 7) {
-            uart_send_cmd(app, "CMD:REBASE\n");
+            toggle_uart_port(app);
         } else if(cur == 8) {
+            uart_send_cmd(app, "CMD:REBASE\n");
+        } else if(cur == 9) {
             uart_send_cmd(app, "CMD:CSI_RECAL\n");
         }
     }
@@ -871,7 +959,11 @@ int32_t ghostwatch_app(void* p) {
     InputEvent ev;
     while(app->running) {
         if(furi_message_queue_get(app->event_queue, &ev, 60) == FuriStatusOk) {
-            if(ev.type == InputTypeShort || ev.type == InputTypeRepeat) {
+            if(ev.type == InputTypeLong && ev.key == InputKeyOk && app->page == PAGE_CSI) {
+                furi_mutex_acquire(app->mutex, FuriWaitForever);
+                app->csi_scope_view = !app->csi_scope_view;
+                furi_mutex_release(app->mutex);
+            } else if(ev.type == InputTypeShort || ev.type == InputTypeRepeat) {
                 if(ev.key == InputKeyBack) {
                     app->running = false;
                 } else if(ev.key == InputKeyRight) {
