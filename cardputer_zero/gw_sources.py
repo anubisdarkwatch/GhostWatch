@@ -295,6 +295,15 @@ class GhostBoardLink:
                     s.fox_mac = "" if f[12] == "-" else f[12]
                     if len(f) >= 14:
                         s.zone_saved_cnt = int(f[13])
+                    if len(f) >= 22:
+                        s.csi_state = int(f[14])
+                        s.csi_cal_pct = int(f[15])
+                        s.csi_rel = int(f[16])
+                        s.csi_presence = bool(int(f[17]))
+                        s.csi_targets = int(f[18])
+                        s.csi_amp = int(f[19])
+                        s.csi_phase = int(f[20])
+                        s.csi_corr = int(f[21])
                     s.board_last_rx = now
             elif "$FX," in line:
                 f = line.split("$FX,", 1)[1].split(",")

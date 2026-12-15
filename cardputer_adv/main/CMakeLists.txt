@@ -5,6 +5,8 @@ idf_component_register(
         "adv_keyboard.c"
         "adv_audio.c"
         "adv_c6_link.c"
+        "csi_motion_model.c"
+        "adv_csi.c"
         "adv_standalone.c"
         "adv_vault.c"
         "adv_ui.c"

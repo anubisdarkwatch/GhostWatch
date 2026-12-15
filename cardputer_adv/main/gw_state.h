@@ -100,6 +100,16 @@ typedef struct {
     uint8_t csi_thresh;
     uint8_t csi_hist[GW_MAX_HIST];
     uint8_t csi_hist_len;
+    uint8_t csi_state;    /* 0=CAL, 1=LOWDATA, 2=STILL, 3=MAYBE, 4=MOTION */
+    uint8_t csi_cal_pct;  /* 0..100 */
+    uint8_t csi_rel;      /* 0..100 */
+    bool csi_presence;    /* 15s latched presence */
+    uint8_t csi_targets;  /* 0..4 active multi-path TX */
+    uint8_t csi_amp;
+    uint8_t csi_phase;
+    uint8_t csi_corr;
+    bool csi_s3_active;   /* true when native ESP32-S3 hardware CSI is running */
+    uint8_t csi_s3_ch;
     uint8_t sentry_state; /* 0=disarmed, 1..5=arming, 10=armed, 11=BREACH */
     uint16_t breach_cnt;
     uint8_t breach_log_cnt;

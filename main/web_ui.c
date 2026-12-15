@@ -253,10 +253,15 @@ static const char INDEX_HTML[] =
 "`<tr><td>${x.id}</td><td>${x.tp}</td><td>${x.tr===1?'BLE5':x.tr===2?'WiFi':'SIM'}</td>`"
 "+`<td>${x.dist>=0?x.dist.toFixed(0)+'m':'?'}</td><td>${x.agl.toFixed(0)}m</td><td>${x.spd.toFixed(1)}m/s</td>`"
 "+`<td>${x.rssi}</td><td>${x.lat.toFixed(5)},${x.lon.toFixed(5)}</td></tr>`).join('')||'<tr><td colspan=8 style=color:var(--mut)>No Drone Remote ID broadcasts detected (try Drone RID simulator!)</td></tr>';"
+"const csN=['CAL','LOW DATA','STILL','MAYBE','MOTION'][d.csi.st||0]||'CAL';"
+"const csC=(d.csi.st===4)?'p-CRITICAL':(d.csi.st===3||d.csi.st===0)?'p-WARNING':'p-NOMINAL';"
+"const prP=d.csi.pres?` <span class='pill p-CRITICAL'>PRESENCE</span>`:'';"
 "const sb=d.csi.br_act?`<span class='pill p-CRITICAL'>SENTRY BREACH! (${d.csi.br_n} total)</span>`:d.csi.arm?(d.csi.arms>0?`<span class='pill p-WARNING'>ARMING IN ${d.csi.arms}s...</span>`:`<span class='pill p-ADVISORY'>SENTRY ARMED (${d.csi.br_n} breaches)</span>`):`<span class='pill p-NOMINAL'>SENTRY DISARMED</span>`;"
-"document.getElementById('csi_badge').innerHTML=sb+' '+(d.csi.alrt?`<span class='pill p-CRITICAL'>MOTION ${d.csi.mot}/100</span>`:`<span class='pill p-NOMINAL'>QUIET ${d.csi.mot}/100</span>`);"
+"document.getElementById('csi_badge').innerHTML=sb+` <span class='pill ${csC}'>${d.csi.st===0?'CAL '+d.csi.cal+'%':csN+' '+d.csi.mot+'/100'}</span>`+prP;"
 "document.getElementById('btn_sentry').textContent=d.csi.arm?'Disarm Sentry':'Arm Sentry (5s)';"
-"document.getElementById('csi_kv').innerHTML=`<span>Target AP</span><span>${d.csi.lk?d.csi.mac+' ('+d.csi.rssi+'dBm)':'Locking...'}</span>`+`<span>CSI Frames / Thresh</span><span>${d.csi.rx} / ${d.csi.thr}</span>`;"
+"document.getElementById('csi_kv').innerHTML=`<span>Multi-Path Lock</span><span>${d.csi.tgt||0}/4 TX (${d.csi.lk?d.csi.mac+' '+d.csi.rssi+'dBm':'Scanning...'})</span>`"
+"+`<span>Quality / Rate</span><span>Rel ${d.csi.rel||0}% &bull; ${d.csi.sps||0} Hz (${d.csi.rx} rx)</span>`"
+"+`<span>4-Feature DSP</span><span>Amp ${d.csi.amp||0} &bull; Phase ${d.csi.phs||0} &bull; Corr ${d.csi.cor||0} (Thr ${d.csi.thr})</span>`;"
 "document.getElementById('br_tbl').innerHTML=(d.csi.br_log||[]).slice().reverse().map((b,i)=>`<tr><td>#${d.csi.br_log.length-i}</td><td>${b.t}s</td><td>${b.sc}/100</td></tr>`).join('')||'<tr><td colspan=3 style=color:var(--mut)>No sentry breaches logged</td></tr>';"
 "if(d.fox&&d.fox.on){const p=Math.max(0,Math.min(100,(d.fox.rssi+100)*1.6));"
 "document.getElementById('fox_box').innerHTML=`LOCKED: <strong>${d.fox.lbl}</strong> ${d.fox.mac} &bull; RSSI <strong>${d.fox.rssi} dBm</strong> (Peak ${d.fox.pk} dBm, ${d.fox.pps} pkt/s)`;"
@@ -386,12 +391,18 @@ static esp_err_t handle_api_status(httpd_req_t *req)
     pos += (size_t)snprintf(buf + pos, cap - pos,
         "],\"csi\":{\"en\":%s,\"lk\":%s,\"mac\":\"%02X:%02X:%02X:%02X:%02X:%02X\","
         "\"rssi\":%d,\"mot\":%u,\"alrt\":%s,\"thr\":%u,\"rx\":%lu,"
+        "\"st\":%u,\"cal\":%u,\"rel\":%u,\"pres\":%s,\"tgt\":%u,\"sps\":%u,"
+        "\"amp\":%u,\"phs\":%u,\"cor\":%u,"
         "\"arm\":%s,\"arms\":%u,\"br_act\":%s,\"br_n\":%u,\"br_log\":[",
         t->csi.enabled ? "true" : "false", t->csi.locked ? "true" : "false",
         t->csi.target_mac[0], t->csi.target_mac[1], t->csi.target_mac[2],
         t->csi.target_mac[3], t->csi.target_mac[4], t->csi.target_mac[5],
         t->csi.target_rssi, t->csi.motion_score, t->csi.motion_alert ? "true" : "false",
         t->csi.tripwire_thresh, (unsigned long)t->csi.frames_rx,
+        (unsigned)t->csi.state, (unsigned)t->csi.cal_pct, (unsigned)t->csi.reliability,
+        t->csi.presence ? "true" : "false", (unsigned)t->csi.target_count,
+        (unsigned)t->csi.samples_per_sec, (unsigned)t->csi.amp_score,
+        (unsigned)t->csi.phase_score, (unsigned)t->csi.corr_score,
         t->csi.sentry_armed ? "true" : "false", (unsigned)t->csi.sentry_arming_s,
         t->csi.sentry_breach_active ? "true" : "false", (unsigned)t->csi.breach_count);
     for (uint8_t i = 0; i < t->csi.breach_log_count && pos + 32 < cap; i++) {

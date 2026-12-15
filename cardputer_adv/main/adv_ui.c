@@ -508,6 +508,7 @@ static void draw_skyplot(const gw_state_t *st)
 /* ── Page 3: CSI SENTRY ────────────────────────────────────────────────────── */
 static void draw_sentry(const gw_state_t *st)
 {
+    bool hw_csi = st->c6_connected || st->csi_s3_active;
     char lbl[16];
     uint16_t fg = COL_WHITE, bg = COL_BORDER;
     if (st->sentry_state == 11) {
@@ -516,41 +517,66 @@ static void draw_sentry(const gw_state_t *st)
         snprintf(lbl, sizeof(lbl), "ARMED"); fg = COL_BG; bg = COL_EMERALD;
     } else if (st->sentry_state >= 1 && st->sentry_state <= 5) {
         snprintf(lbl, sizeof(lbl), "ARM %us", st->sentry_state); fg = COL_BG; bg = COL_AMBER;
+    } else if (hw_csi && st->csi_presence) {
+        snprintf(lbl, sizeof(lbl), "PRESENCE"); fg = COL_WHITE; bg = COL_RED;
+    } else if (hw_csi && st->csi_state == 0) {
+        snprintf(lbl, sizeof(lbl), "CAL %u%%", st->csi_cal_pct); fg = COL_BG; bg = COL_AMBER;
     } else {
         snprintf(lbl, sizeof(lbl), "DISARMED"); fg = COL_WHITE; bg = COL_BORDER;
     }
     adv_display_pill_bold(3, 17, lbl, fg, bg, 4, 15);
 
-    char buf[32];
+    char buf[36];
     snprintf(buf, sizeof(buf), "%u%%", st->csi_mot);
-    adv_display_text_bold(76, 18, buf, st->csi_mot >= st->csi_thresh ? COL_RED : COL_CYAN, 2);
+    adv_display_text_bold(74, 18, buf, st->csi_mot >= st->csi_thresh ? COL_RED : COL_CYAN, 2);
     snprintf(buf, sizeof(buf), "THR:%u%%", st->csi_thresh);
-    adv_display_text_bold(134, 18, buf, COL_AMBER, 1);
+    adv_display_text_bold(132, 18, buf, COL_AMBER, 1);
     snprintf(buf, sizeof(buf), "BR:%u", st->breach_cnt);
     adv_display_text_bold(192, 18, buf, st->breach_cnt ? COL_RED : COL_MUTED, 1);
 
     /* Sparkline graph */
     const int gx0 = 3, gy0 = 35, gw = 234, gh = 66;
     adv_display_fill_rrect(gx0, gy0, gw, gh, COL_PANEL);
-    adv_display_rrect(gx0, gy0, gw, gh, st->sentry_state == 11 ? COL_RED : COL_BORDER);
+    adv_display_rrect(gx0, gy0, gw, gh,
+                      (st->sentry_state == 11 || st->csi_presence) ? COL_RED : COL_BORDER);
 
-    const char *mtag = st->c6_connected ? "WiFi6-CSI" : "AP-RSSI";
-    adv_display_text_bold(gx0 + gw - adv_display_text_w(mtag, 1) - 12, gy0 + 4, mtag, COL_MUTED, 1);
+    /* Top-left inside chart: multi-path targets, reliability, and 4-feature A/P/C */
+    if (hw_csi) {
+        if (st->csi_state == 0) {
+            snprintf(buf, sizeof(buf), "T:%u/4 CAL:%u%%", st->csi_targets, st->csi_cal_pct);
+            adv_display_text_bold(gx0 + 5, gy0 + 4, buf, COL_AMBER, 1);
+        } else {
+            snprintf(buf, sizeof(buf), "T:%u R:%u%% A:%u P:%u",
+                     st->csi_targets, st->csi_rel, st->csi_amp, st->csi_phase);
+            adv_display_text(gx0 + 5, gy0 + 4, buf, COL_CYAN, 1);
+        }
+    }
 
-    int ty = (gy0 + gh - 4) - ((int)st->csi_thresh * (gh - 10)) / 100;
+    char mtag[16];
+    if (st->c6_connected) {
+        snprintf(mtag, sizeof(mtag), "WiFi6-CSI");
+    } else if (st->csi_s3_active) {
+        snprintf(mtag, sizeof(mtag), "S3-CSI c%u", st->csi_s3_ch);
+    } else {
+        snprintf(mtag, sizeof(mtag), "AP-RSSI");
+    }
+    adv_display_text_bold(gx0 + gw - adv_display_text_w(mtag, 1) - 8, gy0 + 4, mtag, COL_MUTED, 1);
+
+    int ty = (gy0 + gh - 4) - ((int)st->csi_thresh * (gh - 14)) / 100;
     for (int xx = gx0 + 5; xx < gx0 + gw - 6; xx += 6) {
         adv_display_hline(xx, ty, 3, COL_AMBER);
     }
 
     if (st->csi_hist_len >= 2) {
         int n = st->csi_hist_len;
-        uint16_t fcol = (st->sentry_state == 11) ? COL_FILL_R : COL_FILL_C;
-        uint16_t lcol = (st->sentry_state == 11) ? COL_RED : COL_CYAN;
+        bool hot = (st->sentry_state == 11 || st->csi_presence);
+        uint16_t fcol = hot ? COL_FILL_R : COL_FILL_C;
+        uint16_t lcol = hot ? COL_RED : COL_CYAN;
         int prev_x = 0, prev_y = 0;
         for (int i = 0; i < n; i++) {
             int px = gx0 + 5 + (i * (gw - 10)) / (n - 1);
             int v = st->csi_hist[i] > 100 ? 100 : st->csi_hist[i];
-            int py = (gy0 + gh - 4) - (v * (gh - 10)) / 100;
+            int py = (gy0 + gh - 4) - (v * (gh - 14)) / 100;
             adv_display_vline(px, py, (gy0 + gh - 3) - py, fcol);
             if (i > 0) {
                 adv_display_line(prev_x, prev_y, px, py, lcol);
@@ -560,17 +586,26 @@ static void draw_sentry(const gw_state_t *st)
         }
     }
 
-    /* Bottom breach log */
+    /* Bottom status / calibration / breach bar */
     adv_display_fill_rrect(3, 104, 234, 17, COL_PANEL);
     adv_display_rrect(3, 104, 234, 17, COL_BORDER);
-    if (st->breach_log_cnt > 0) {
+    if (hw_csi && st->csi_state == 0 && st->csi_cal_pct < 100) {
+        int fw = (228 * st->csi_cal_pct) / 100;
+        if (fw > 2) adv_display_fill_rrect(6, 107, fw, 11, COL_DIM_BAR);
+        snprintf(buf, sizeof(buf), "Calibrating room %u%% (still)", st->csi_cal_pct);
+        adv_display_text_bold(9, 109, buf, COL_AMBER, 1);
+    } else if (st->breach_log_cnt > 0) {
         const gw_breach_t *b = &st->breach_log[st->breach_log_cnt - 1];
         snprintf(buf, sizeof(buf), "Breach: T+%lus (%u%%)", (unsigned long)b->uptime_s, b->peak);
         adv_display_text_bold(9, 109, buf, COL_RED, 1);
+    } else if (hw_csi && st->csi_presence) {
+        adv_display_text_bold(9, 109, "HUMAN PRESENCE LATCHED (15s)", COL_RED, 1);
     } else if (st->sentry_state == 10) {
         adv_display_text_bold(9, 109, "Perimeter armed & quiet", COL_EMERALD, 1);
+    } else if (hw_csi && st->csi_state == 1) {
+        adv_display_text_bold(9, 109, "Waiting for busy Wi-Fi TX...", COL_AMBER, 1);
     } else {
-        adv_display_text_bold(9, 109, "Enter: ARM 5s tripwire", COL_TEXT, 1);
+        adv_display_text_bold(9, 109, "Enter:ARM  R:15s MAD Cal", COL_TEXT, 1);
     }
 }
 

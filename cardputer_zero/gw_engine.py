@@ -144,6 +144,14 @@ class GhostWatchState:
     csi_alert: bool = False
     csi_thresh: int = 45
     csi_hist: List[int] = field(default_factory=list)
+    csi_state: int = 2  # 0=CAL, 1=LOWDATA, 2=STILL, 3=MAYBE, 4=MOTION
+    csi_cal_pct: int = 100
+    csi_rel: int = 0
+    csi_presence: bool = False
+    csi_targets: int = 0
+    csi_amp: int = 0
+    csi_phase: int = 0
+    csi_corr: int = 0
     sentry_state: int = 0  # 0=disarmed, 1..5=arming, 10=armed, 11=BREACH
     breach_cnt: int = 0
     breach_log: List[Tuple[int, int]] = field(default_factory=list)  # (uptime_s, peak)

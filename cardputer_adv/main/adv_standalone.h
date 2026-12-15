@@ -21,6 +21,8 @@ void adv_standalone_refresh_emitters(gw_state_t *st);
 void adv_standalone_cycle_sim(gw_state_t *st);
 bool adv_standalone_save_zone(gw_state_t *st, char *saved_name_out, size_t out_sz);
 void adv_standalone_toggle_sentry(void);
+bool adv_standalone_is_sentry_armed(void);
+uint8_t adv_standalone_best_channel(void);
 void adv_standalone_clear_breaches(gw_state_t *st);
 void adv_standalone_recal_motion(void);
 void adv_standalone_reset_baseline(void);

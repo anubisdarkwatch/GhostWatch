@@ -1,4 +1,5 @@
 #include "adv_standalone.h"
+#include "adv_csi.h"
 #include "adv_vault.h"
 
 #include <math.h>
@@ -139,7 +140,7 @@ static void wifi_evt_handler(void *arg, esp_event_base_t base, int32_t id, void 
 
 static void start_wifi_scan_async(void)
 {
-    if (s_scan_busy || adv_vault_is_active()) return;
+    if (s_scan_busy || adv_vault_is_active() || adv_csi_is_active()) return;
     wifi_scan_config_t cfg = {
         .show_hidden = true,
         .scan_type = WIFI_SCAN_TYPE_ACTIVE,
@@ -392,25 +393,49 @@ bool adv_standalone_step_1hz(gw_state_t *st)
     st->ed_peak_dbm = pk;
     st->ed_delta_db = (s_ed_sweeps > 4) ? (sum_d / 16.0f) : 0.0f;
 
-    /* AP-RSSI Motion Sentry fallback */
-    if (st->emitter_cnt > 0) {
-        int8_t top = -100;
-        for (uint8_t i = 0; i < st->emitter_cnt; i++) {
-            if (st->emitters[i].rssi > top) top = st->emitters[i].rssi;
-        }
-        if (s_has_prev_rssi) {
-            int diff = abs((int)top - (int)s_prev_top_rssi);
-            float inst = (float)(diff * 12);
-            if (inst > 100.0f) inst = 100.0f;
-            s_ema_mot = s_ema_mot * 0.65f + inst * 0.35f;
-        }
-        s_prev_top_rssi = top;
-        s_has_prev_rssi = true;
+    /* Native ESP32-S3 hardware CSI (when active) or AP-RSSI Motion fallback */
+    if (adv_csi_is_active()) {
+        adv_csi_snap_t cs;
+        adv_csi_tick_1hz(&cs);
+        st->csi_s3_active = cs.active;
+        st->csi_s3_ch     = cs.channel;
+        st->csi_mot       = cs.motion_score;
+        st->csi_state     = cs.state;
+        st->csi_cal_pct   = cs.cal_pct;
+        st->csi_rel       = cs.reliability;
+        st->csi_presence  = cs.presence;
+        st->csi_targets   = cs.target_count;
+        st->csi_amp       = cs.amp_score;
+        st->csi_phase     = cs.phase_score;
+        st->csi_corr      = cs.corr_score;
+        st->csi_alert     = (cs.state == CSI_STATE_MOTION) ||
+                            (cs.motion_score >= st->csi_thresh && cs.state >= CSI_STATE_STILL);
     } else {
-        s_ema_mot *= 0.8f;
+        st->csi_s3_active = false;
+        st->csi_targets   = 0;
+        st->csi_presence  = false;
+        st->csi_state     = CSI_STATE_STILL;
+        st->csi_cal_pct   = 100;
+        st->csi_rel       = 0;
+        if (st->emitter_cnt > 0) {
+            int8_t top = -100;
+            for (uint8_t i = 0; i < st->emitter_cnt; i++) {
+                if (st->emitters[i].rssi > top) top = st->emitters[i].rssi;
+            }
+            if (s_has_prev_rssi) {
+                int diff = abs((int)top - (int)s_prev_top_rssi);
+                float inst = (float)(diff * 12);
+                if (inst > 100.0f) inst = 100.0f;
+                s_ema_mot = s_ema_mot * 0.65f + inst * 0.35f;
+            }
+            s_prev_top_rssi = top;
+            s_has_prev_rssi = true;
+        } else {
+            s_ema_mot *= 0.8f;
+        }
+        st->csi_mot = (uint8_t)(s_ema_mot > 100.0f ? 100 : (s_ema_mot < 0.0f ? 0 : (int)s_ema_mot));
+        st->csi_alert = (st->csi_mot >= st->csi_thresh);
     }
-    st->csi_mot = (uint8_t)(s_ema_mot > 100.0f ? 100 : (s_ema_mot < 0.0f ? 0 : (int)s_ema_mot));
-    st->csi_alert = (st->csi_mot >= st->csi_thresh);
     if (st->csi_hist_len < GW_MAX_HIST) {
         st->csi_hist[st->csi_hist_len++] = st->csi_mot;
     } else {
@@ -418,12 +443,17 @@ bool adv_standalone_step_1hz(gw_state_t *st)
         st->csi_hist[GW_MAX_HIST - 1] = st->csi_mot;
     }
 
-    /* Sentry state machine */
+    /* Sentry state machine (uses confirmed CSI motion when hardware CSI is active) */
+    bool breach_cond = st->csi_s3_active
+        ? (st->csi_state != CSI_STATE_CAL && st->csi_state != CSI_STATE_LOWDATA &&
+           st->csi_mot >= st->csi_thresh &&
+           (st->csi_state == CSI_STATE_MOTION || st->csi_mot >= (uint8_t)(st->csi_thresh + 12)))
+        : (st->csi_mot >= st->csi_thresh);
     if (s_sentry_armed) {
         if (s_sentry_arming_s > 0) {
             s_sentry_arming_s--;
             st->sentry_state = s_sentry_arming_s ? s_sentry_arming_s : 10;
-        } else if (st->csi_mot >= st->csi_thresh) {
+        } else if (breach_cond) {
             st->sentry_state = 11;
             if (s_last_breach_s == 0 || up_s >= s_last_breach_s + 4) {
                 st->breach_cnt++;
@@ -635,6 +665,25 @@ void adv_standalone_toggle_sentry(void)
     s_sentry_arming_s = s_sentry_armed ? 5 : 0;
 }
 
+bool adv_standalone_is_sentry_armed(void)
+{
+    return s_sentry_armed;
+}
+
+uint8_t adv_standalone_best_channel(void)
+{
+    int8_t best_rssi = -127;
+    uint8_t best_ch = 6;
+    for (uint8_t i = 0; i < s_last_em_cnt; i++) {
+        if (s_last_em[i].channel >= 1 && s_last_em[i].channel <= 13 &&
+            s_last_em[i].rssi > best_rssi) {
+            best_rssi = s_last_em[i].rssi;
+            best_ch = s_last_em[i].channel;
+        }
+    }
+    return best_ch;
+}
+
 void adv_standalone_clear_breaches(gw_state_t *st)
 {
     st->breach_cnt = 0;
@@ -646,6 +695,7 @@ void adv_standalone_recal_motion(void)
 {
     s_has_prev_rssi = false;
     s_ema_mot = 0.0f;
+    adv_csi_recalibrate();
 }
 
 void adv_standalone_reset_baseline(void)

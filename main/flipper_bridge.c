@@ -267,7 +267,7 @@ void flipper_bridge_publish(const ghostwatch_telemetry_t *t)
     const char *flbl  = (fx->active && fx->label[0]) ? fx->label : "-";
 
     pos = snprintf(frame, sizeof(frame),
-        "$EX,%s,%u,%u,%u,%u,%u,%u,%u,%d,%d,%u,%s,%s,%u\n",
+        "$EX,%s,%u,%u,%u,%u,%u,%u,%u,%d,%d,%u,%s,%s,%u,%u,%u,%u,%u,%u,%u,%u,%u\n",
         zname,
         (unsigned)t->zones.match_pct,
         t->zones.gps_conflict ? 1U : 0U,
@@ -281,7 +281,15 @@ void flipper_bridge_publish(const ghostwatch_telemetry_t *t)
         (unsigned)fx->pps,
         flbl,
         fox_mac,
-        (unsigned)t->zones.zone_count);
+        (unsigned)t->zones.zone_count,
+        (unsigned)t->csi.state,
+        (unsigned)t->csi.cal_pct,
+        (unsigned)t->csi.reliability,
+        t->csi.presence ? 1U : 0U,
+        (unsigned)t->csi.target_count,
+        (unsigned)t->csi.amp_score,
+        (unsigned)t->csi.phase_score,
+        (unsigned)t->csi.corr_score);
     if (pos > 0) {
         bridge_emit(frame, (size_t)pos);
     }

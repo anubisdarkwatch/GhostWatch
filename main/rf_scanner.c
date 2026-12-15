@@ -30,6 +30,7 @@ float rf_anchor_jaccard(const uint64_t *set_a, uint8_t count_a,
 
 #include "board_config.h"
 #include "cam_foxhunt.h"
+#include "csi_radar.h"
 #include "drone_rid.h"
 #include "shadow_detector.h"
 #include "spoof_sim.h"
@@ -433,8 +434,9 @@ static void rf_sweep_task(void *arg)
         }
 
         /* 4. Every ~10 seconds run a passive multi-channel Wi-Fi scan so we capture
-         * all 13 channels even while SoftAP stays parked on its home channel */
-        if ((loop_cnt % 5) == 1) {
+         * all 13 channels even while SoftAP stays parked on its home channel.
+         * Skip channel hopping when CSI Perimeter Sentry is armed so CSI stays uninterrupted! */
+        if ((loop_cnt % 5) == 1 && !csi_radar_hold_channel()) {
             wifi_scan_config_t scan_cfg = {
                 .ssid = NULL,
                 .bssid = NULL,

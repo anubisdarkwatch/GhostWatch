@@ -189,8 +189,8 @@ static void parse_frame(char *line)
         s_st->sky_cnt = cnt;
         xSemaphoreGive(s_mtx);
     } else if ((tag = strstr(line, "$EX,")) != NULL) {
-        char *f[16];
-        int nf = split_csv(tag + 4, f, 16);
+        char *f[24];
+        int nf = split_csv(tag + 4, f, 24);
         if (nf < 13) return;
         if (xSemaphoreTake(s_mtx, pdMS_TO_TICKS(50)) != pdTRUE) return;
         gw_state_t *s = s_st;
@@ -211,6 +211,17 @@ static void parse_frame(char *line)
         if (strcmp(f[12], "-") == 0) s->fox_mac[0] = '\0';
         else snprintf(s->fox_mac, sizeof(s->fox_mac), "%s", f[12]);
         if (nf >= 14) s->zone_saved_cnt = (uint8_t)atoi(f[13]);
+        if (nf >= 22) {
+            s->csi_state    = (uint8_t)atoi(f[14]);
+            s->csi_cal_pct  = (uint8_t)atoi(f[15]);
+            s->csi_rel      = (uint8_t)atoi(f[16]);
+            s->csi_presence = (atoi(f[17]) != 0);
+            s->csi_targets  = (uint8_t)atoi(f[18]);
+            s->csi_amp      = (uint8_t)atoi(f[19]);
+            s->csi_phase    = (uint8_t)atoi(f[20]);
+            s->csi_corr     = (uint8_t)atoi(f[21]);
+        }
+        s->csi_s3_active = false;
         s->c6_connected = true;
         s->c6_last_rx_ms = now_ms;
         xSemaphoreGive(s_mtx);

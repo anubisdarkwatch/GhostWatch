@@ -2,6 +2,7 @@
 #include <string.h>
 #include "adv_audio.h"
 #include "adv_c6_link.h"
+#include "adv_csi.h"
 #include "adv_display.h"
 #include "adv_keyboard.h"
 #include "adv_standalone.h"
@@ -71,6 +72,7 @@ static void enter_vault(void)
         }
         vTaskDelay(pdMS_TO_TICKS(34));
     }
+    adv_csi_set_active(false, 0);
     adv_vault_set_active(true);
     set_toast("TSCM Vault unlocked (passive IDS)", 2600);
 }
@@ -364,8 +366,9 @@ void app_main(void)
     adv_keyboard_init();
     adv_audio_init();
 
-    /* Start background Wi-Fi scanner & C6 UART probe while animated boot splash plays */
+    /* Start background Wi-Fi scanner, native S3 CSI engine, & C6 UART probe while boot splash plays */
     adv_standalone_init(&s_state);
+    adv_csi_init();
     adv_c6_link_init(&s_state, s_mtx);
 
     /* Animated ~4.9s cyberpunk glitch splash: Rabbit-Labs -> Anubis -> 2.75s GhostWatch hold (any key skips) */
@@ -409,6 +412,12 @@ void app_main(void)
 
         if ((now_ms - last_1hz_ms) >= 1000) {
             last_1hz_ms = now_ms;
+            /* Automatically engage native ESP32-S3 hardware CSI on Page 3 or when Sentry is armed (Standalone) */
+            bool want_s3_csi = !s_in_vault && !s_state.c6_connected &&
+                               (s_page == 3 || adv_standalone_is_sentry_armed());
+            if (want_s3_csi != adv_csi_is_active()) {
+                adv_csi_set_active(want_s3_csi, adv_standalone_best_channel());
+            }
             if (xSemaphoreTake(s_mtx, pdMS_TO_TICKS(50)) == pdTRUE) {
                 if (!s_state.c6_connected) {
                     alert_beep = adv_standalone_step_1hz(&s_state);

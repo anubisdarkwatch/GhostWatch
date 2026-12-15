@@ -7,6 +7,7 @@ idf_component_register(
         "rf_scanner.c"
         "ble_scanner.c"
         "drone_rid.c"
+        "csi_motion_model.c"
         "csi_radar.c"
         "shadow_detector.c"
         "rf_zones.c"

@@ -565,9 +565,21 @@ class GhostWatchUI:
         gx0, gy0, gx1, gy1 = 6, 43, 314, 125
         d.rounded_rectangle([gx0, gy0, gx1, gy1], radius=5, fill=PANEL, outline=RED if st.sentry_state == 11 else BORDER)
 
-        # Mode label inside top-right
-        mode_tag = "WiFi-6 CSI" if st.board_connected else "AP-RSSI Motion"
-        d.text((gx1 - 88, gy0 + 4), mode_tag, fill=MUTED, font=self.f_xs)
+        # Mode + Multi-Path DSP stats inside top of graph
+        mode_tag = "WiFi6-CSI" if st.board_connected else "AP-RSSI"
+        if st.board_connected and st.csi_targets > 0:
+            st_lbl = ("CAL", "LOW", "STILL", "MAYBE", "MOTION")[min(4, max(0, st.csi_state))]
+            dsp_txt = (
+                f"T:{st.csi_targets} R:{st.csi_rel}%  A:{st.csi_amp} P:{st.csi_phase} C:{st.csi_corr}"
+                if st.csi_state != 0
+                else f"CAL {st.csi_cal_pct}% ({st.csi_targets} TX)"
+            )
+            d.text((gx0 + 6, gy0 + 4), dsp_txt, fill=AMBER if st.csi_state == 0 else CYAN, font=self.f_xs)
+            if st.csi_presence:
+                self._pill(d, gx1 - 122, gy0 + 3, "PRESENCE", WHITE, RED, self.f_xs, pad_x=4, h=11)
+            else:
+                d.text((gx1 - 108, gy0 + 4), st_lbl, fill=EMERALD if st.csi_state == 2 else AMBER, font=self.f_xs)
+        d.text((gx1 - 56, gy0 + 4), mode_tag, fill=MUTED, font=self.f_xs)
 
         # Threshold dashed line
         ty = int((gy1 - 4) - (st.csi_thresh / 100.0) * (gy1 - gy0 - 10))
@@ -591,11 +603,15 @@ class GhostWatchUI:
             line_col = RED if st.sentry_state == 11 else CYAN
             d.line(pts, fill=line_col, width=2)
 
-        # Bottom breach log card
+        # Bottom breach / calibration status card
         d.rounded_rectangle([6, 130, 314, 152], radius=4, fill=PANEL, outline=BORDER)
-        if st.breach_log:
+        if st.board_connected and st.csi_state == 0 and st.csi_cal_pct < 100:
+            d.text((12, 135), f"Calibrating empty room: {st.csi_cal_pct}% (stay still)", fill=AMBER, font=self.f_sm)
+        elif st.breach_log:
             recent = "  ".join(f"T+{ts}s({pk}%)" for ts, pk in st.breach_log[-3:])
             d.text((12, 135), f"Log: {recent}", fill=RED, font=self.f_mono)
+        elif st.board_connected and st.csi_presence:
+            d.text((12, 135), "HUMAN PRESENCE LATCHED (15s hold)", fill=RED, font=self.f_sm)
         elif st.sentry_state == 10:
             d.text((12, 135), "Perimeter armed & quiet — monitoring motion...", fill=EMERALD, font=self.f_sm)
         else:
