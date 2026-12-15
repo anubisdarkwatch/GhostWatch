@@ -340,6 +340,26 @@
       image-rendering: pixelated;
       border: 2px solid #2c1e0c;
     }
+    .photo-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+    .photo-frame {
+      background: #060a12;
+      overflow: hidden;
+      border-bottom: 1px solid var(--border);
+    }
+    .photo-frame img {
+      width: 100%;
+      height: auto;
+      display: block;
+      transition: transform 0.25s ease;
+    }
+    .shot-card:hover .photo-frame img {
+      transform: scale(1.025);
+    }
     .shot-cap {
       padding: 12px 15px;
     }
@@ -443,6 +463,7 @@
       </div>
       <div class="nav-links">
         <a href="#flasher">Web Flasher</a>
+        <a href="#cardputer-adv">Cardputer-Adv</a>
         <a href="#hardware">Hardware</a>
         <a href="#features">Features</a>
         <a href="#hud">Flipper HUD</a>
@@ -456,7 +477,7 @@
       <div class="pill-row">
         <span class="pill cyan">v3.0 Release</span>
         <span class="pill green">100% Defensive &amp; Passive-First</span>
-        <span class="pill orange">ESP32-C6 + Flipper Zero</span>
+        <span class="pill orange">C6 Board · Flipper Zero · Cardputer-Adv &amp; Zero</span>
       </div>
       <h1>GhostWatch</h1>
       <p class="lead">
@@ -564,6 +585,53 @@
         Wi-Fi 6 CSI physical motion tripwires, GPS-free RF Fingerprint Zones, and covert streaming camera / tracker foxhunting.
       </div>
     </header>
+
+    <!-- Cardputer-Adv Live Hardware Gallery -->
+    <section id="cardputer-adv">
+      <div class="sec-head">
+        <div class="sec-eyebrow">Cardputer-Adv (ESP32-S3) + C6 Board</div>
+        <h2>Live Photos on Cardputer-Adv Hardware</h2>
+        <p>Running natively on the M5Stack Cardputer-Adv (240&times;135 ST7789V2 IPS, TCA8418 I2C keyboard, ES8311 speaker/headphone jack) with the ESP32-C6 Board seated on the 14-pin EXT adapter—works standalone too.</p>
+      </div>
+
+      <div class="photo-grid">
+        <div class="shot-card">
+          <div class="photo-frame"><img src="screenshots/adv_1_splash.jpg" alt="GhostWatch cyberpunk glitch boot splash on M5Stack Cardputer-Adv" loading="lazy" /></div>
+          <div class="shot-cap">
+            <strong>Cyberpunk Glitch Boot Splash</strong>
+            <span>30 FPS Rabbit-Labs &rarr; Anubis Darkwatch &rarr; GhostWatch phantom reveal on power-on (any key skips straight to HUD).</span>
+          </div>
+        </div>
+        <div class="shot-card">
+          <div class="photo-frame"><img src="screenshots/adv_2_sentinel.jpg" alt="GhostWatch Sentinel overview screen linked to C6 Board on Cardputer-Adv" loading="lazy" /></div>
+          <div class="shot-cap">
+            <strong>1/7 · Sentinel &amp; C6 Board Auto-Link</strong>
+            <span>Auto-probes EXT 13/15 UART at 115200 bps, flips to green <code>C6 BOARD</code>, and displays 6 live threat fusion bars + RF Zone match.</span>
+          </div>
+        </div>
+        <div class="shot-card">
+          <div class="photo-frame"><img src="screenshots/adv_3_spectrum.jpg" alt="GhostWatch 16-channel 2.4 GHz spectrum analyzer on Cardputer-Adv" loading="lazy" /></div>
+          <div class="shot-cap">
+            <strong>2/7 · 16-Ch 2.4 GHz ED Spectrum</strong>
+            <span>Live hardware IEEE 802.15.4 Energy Detection across channels 11–26 with white adaptive baseline markers and peak dBm readout.</span>
+          </div>
+        </div>
+        <div class="shot-card">
+          <div class="photo-frame"><img src="screenshots/adv_4_skyplot.jpg" alt="GhostWatch GNSS polar skyplot and RF Zone anchor on Cardputer-Adv" loading="lazy" /></div>
+          <div class="shot-cap">
+            <strong>3/7 · GNSS Skyplot &amp; RF Zones</strong>
+            <span>Multi-constellation polar radar (GPS, GLONASS, Galileo, BeiDou) paired with NVS-saved RF Fingerprint Zones (<code>ZONE2 91%</code>).</span>
+          </div>
+        </div>
+        <div class="shot-card">
+          <div class="photo-frame"><img src="screenshots/adv_5_csi.jpg" alt="GhostWatch Wi-Fi 6 CSI Perimeter Sentry sparkline on Cardputer-Adv" loading="lazy" /></div>
+          <div class="shot-cap">
+            <strong>4/7 · Wi-Fi 6 CSI Perimeter Sentry</strong>
+            <span>Real-time Wi-Fi 6 CSI motion sparkline against an amber tripwire threshold—press <code>Enter</code> to arm the 5-second sentry countdown.</span>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <!-- Hardware -->
     <section id="hardware">
