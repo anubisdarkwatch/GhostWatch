@@ -1,6 +1,6 @@
 {
   "package_name": "ghostwatch",
-  "version": "3.0",
+  "version": "3.1.0",
   "app_name": "GhostWatch",
   "bin_name": "ghostwatch",
   "description": "Defensive RF & GNSS anti-spoofing sentinel, 2.4 GHz spectrum, CSI tripwire, and audio Geiger Foxhunt.",

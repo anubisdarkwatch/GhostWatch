@@ -1,0 +1,45 @@
+name: Build Cardputer Zero .deb
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'cardputer_zero/**'
+      - '.github/workflows/build-cardputer-zero-deb.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-deb:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dpkg tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends dpkg-dev python3
+
+      - name: Build arm64 .deb package
+        run: |
+          chmod +x cardputer_zero/build_deb.sh cardputer_zero/packaging/postinst
+          bash cardputer_zero/build_deb.sh
+
+      - name: Validate against M5Stack CardputerZeroRepository checks
+        run: |
+          set -euo pipefail
+          DEB=$(ls cardputer_zero/build/ghostwatch_*_arm64.deb)
+          echo "Validating $DEB"
+          ARCH=$(dpkg-deb --field "$DEB" Architecture)
+          test "$ARCH" = "arm64"
+          dpkg-deb -c "$DEB" | grep -q '\.desktop$'
+          echo "Validation passed: arm64 + .desktop present"
+
+      - name: Upload .deb artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ghostwatch-cardputer-zero-deb
+          path: cardputer_zero/build/ghostwatch_*_arm64.deb
