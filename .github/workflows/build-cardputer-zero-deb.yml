@@ -35,7 +35,8 @@ jobs:
           echo "Validating $DEB"
           ARCH=$(dpkg-deb --field "$DEB" Architecture)
           test "$ARCH" = "arm64"
-          dpkg-deb -c "$DEB" | grep -q '\.desktop$'
+          CONTENTS=$(dpkg-deb -c "$DEB")
+          echo "$CONTENTS" | grep -q '\.desktop$'
           echo "Validation passed: arm64 + .desktop present"
 
       - name: Upload .deb artifact
